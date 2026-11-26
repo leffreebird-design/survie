@@ -71,8 +71,8 @@
             </div>
             <div class="min-w-0">
                 <h1 class="font-display text-lg sm:text-xl tracking-wider font-bold text-white uppercase leading-none">Survie<span class="text-tactical-olive-bright">-OS</span></h1>
-                <p id="offline-db-badge" class="text-[10px] sm:text-[11px] font-semibold text-emerald-400 tracking-wide mt-0.5 truncate">
-                    ✓ PRÊT HORS-LIGNE (0 fiches)
+                <p id="offline-db-badge" class="text-[11px] font-bold text-emerald-400 tracking-wide mt-0.5 whitespace-nowrap">
+                    ✓ 0 fiches
                 </p>
             </div>
         </div>
@@ -96,13 +96,17 @@
     <!-- NAVIGATION HAUTE TACTILE -->
     <nav class="bg-tactical-gray border-b border-tactical-gray-light shrink-0 z-20 shadow-md">
         <div class="max-w-3xl mx-auto flex">
-            <button onclick="switchTab('search')" id="tab-search" class="flex-1 py-2.5 flex items-center justify-center gap-2 text-tactical-amber border-b-2 border-tactical-amber bg-tactical-black/40 transition">
+            <button onclick="switchTab('search')" id="tab-search" class="flex-1 py-2.5 flex items-center justify-center gap-1.5 text-tactical-amber border-b-2 border-tactical-amber bg-tactical-black/40 transition">
                 <span class="text-sm">🔍</span>
-                <span class="text-xs font-extrabold uppercase tracking-wider">Urgence & Recherche</span>
+                <span class="text-[11px] sm:text-xs font-extrabold uppercase tracking-wider">Fiches</span>
             </button>
-            <button onclick="switchTab('enrich')" id="tab-enrich" class="flex-1 py-2.5 flex items-center justify-center gap-2 text-gray-400 hover:text-gray-200 border-b-2 border-transparent transition">
+            <button onclick="switchTab('ai')" id="tab-ai" class="flex-1 py-2.5 flex items-center justify-center gap-1.5 text-gray-400 hover:text-gray-200 border-b-2 border-transparent transition">
+                <span class="text-sm">🧠</span>
+                <span class="text-[11px] sm:text-xs font-extrabold uppercase tracking-wider">IA Hors-Ligne</span>
+            </button>
+            <button onclick="switchTab('enrich')" id="tab-enrich" class="flex-1 py-2.5 flex items-center justify-center gap-1.5 text-gray-400 hover:text-gray-200 border-b-2 border-transparent transition">
                 <span class="text-sm">📥</span>
-                <span class="text-xs font-extrabold uppercase tracking-wider">Enrichir / Base PDF</span>
+                <span class="text-[11px] sm:text-xs font-extrabold uppercase tracking-wider">Base PDF</span>
             </button>
         </div>
     </nav>
@@ -206,7 +210,55 @@
         </section>
 
         <!-- ========================================================= -->
-        <!-- ONGLET 2 : ENRICHIR LA BASE (INGESTION PDF 100% AUTO)     -->
+        <!-- ONGLET 2 : IA TACTIQUE EMBARQUÉE (RAG 100 % HORS-LIGNE)   -->
+        <!-- ========================================================= -->
+        <section id="sec-ai" class="hidden absolute inset-0 flex flex-col z-10 bg-tactical-black">
+            <!-- Bandeau statut IA locale -->
+            <div class="bg-tactical-gray/95 border-b border-tactical-gray-light px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="text-base">🤖</span>
+                    <div class="min-w-0">
+                        <div class="text-xs font-extrabold text-white uppercase tracking-wider truncate">Cerveau IA Tactique (RAG Local)</div>
+                        <div id="local-llm-status" class="text-[10px] text-emerald-400 font-semibold truncate">✓ Synthèse instantanée sur vos fiches actives</div>
+                    </div>
+                </div>
+                <button onclick="initEmbeddedNeuralModel()" id="btn-load-neural" class="bg-tactical-olive hover:bg-tactical-olive-bright text-white px-2.5 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider shrink-0 border border-white/10 transition">
+                    ⚡ Charger IA Neurale (180 Mo)
+                </button>
+            </div>
+
+            <!-- Fil de discussion IA hors-ligne -->
+            <div id="ai-chat-messages" class="flex-1 overflow-y-auto p-3.5 space-y-3 pb-36">
+                <div class="bg-tactical-gray border border-tactical-olive/50 rounded-2xl p-4 space-y-2">
+                    <div class="text-xs font-extrabold text-tactical-olive-bright uppercase tracking-wider">🛡️ Assistant IA Survie-OS prêt</div>
+                    <p class="text-xs text-gray-200 leading-relaxed">
+                        Posez une question en langage naturel (ex : <em>« Je suis perdu dans le froid et j'ai soif, je fais quoi en premier ? »</em>).
+                    </p>
+                    <p class="text-[11px] text-gray-400 leading-relaxed">
+                        L'IA fouille instantanément dans vos <strong class="text-white" id="ai-db-count">18</strong> fiches en mémoire hors-ligne, croise les manuels et rédige un plan d'action priorisé. Vous pouvez aussi envoyer le contexte directement à votre application <strong>PocketPal (Gemma 2B)</strong> en un clic.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Zone de saisie IA fixe en bas -->
+            <div class="bg-tactical-gray border-t border-tactical-gray-light p-3 shrink-0 pb-6 sm:pb-3">
+                <form onsubmit="handleAskLocalAI(event)" class="max-w-3xl mx-auto flex gap-2">
+                    <input 
+                        type="text" 
+                        id="ai-prompt-input" 
+                        placeholder="Posez votre question d'urgence à l'IA..." 
+                        class="flex-1 bg-tactical-black text-white px-3.5 py-3 rounded-xl border border-tactical-gray-light focus:border-tactical-amber focus:outline-none text-sm placeholder-gray-500"
+                        autocomplete="off"
+                    >
+                    <button type="submit" class="bg-tactical-amber hover:bg-amber-500 text-black font-extrabold px-4 py-3 rounded-xl text-xs uppercase tracking-wider shrink-0 transition active:scale-95">
+                        Envoyer
+                    </button>
+                </form>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- ONGLET 3 : ENRICHIR LA BASE (INGESTION PDF 100% AUTO)     -->
         <!-- ========================================================= -->
         <section id="sec-enrich" class="hidden absolute inset-0 overflow-y-auto p-4 z-10 pb-32">
             <div class="max-w-3xl mx-auto space-y-5">
@@ -1267,9 +1319,11 @@
 
         function updateOfflineBadge() {
             const badge = document.getElementById("offline-db-badge");
-            badge.innerText = `✓ PRÊT HORS-LIGNE (${allCards.length} fiches)`;
+            badge.innerText = `✓ ${allCards.length} fiches`;
             const exportBadge = document.getElementById("export-count-badge");
             if (exportBadge) exportBadge.innerText = allCards.length;
+            const aiDbCount = document.getElementById("ai-db-count");
+            if (aiDbCount) aiDbCount.innerText = allCards.length;
         }
 
         // =========================================================================
@@ -1535,22 +1589,191 @@
         // =========================================================================
         function switchTab(tabName) {
             const secSearch = document.getElementById("sec-search");
+            const secAi = document.getElementById("sec-ai");
             const secEnrich = document.getElementById("sec-enrich");
             const tabSearch = document.getElementById("tab-search");
+            const tabAi = document.getElementById("tab-ai");
             const tabEnrich = document.getElementById("tab-enrich");
+
+            const activeClass = "flex-1 py-2.5 flex items-center justify-center gap-1.5 text-tactical-amber border-b-2 border-tactical-amber bg-tactical-black/40 transition";
+            const inactiveClass = "flex-1 py-2.5 flex items-center justify-center gap-1.5 text-gray-400 hover:text-gray-200 border-b-2 border-transparent transition";
+
+            secSearch.classList.add("hidden");
+            secAi.classList.add("hidden");
+            secEnrich.classList.add("hidden");
+            tabSearch.className = inactiveClass;
+            tabAi.className = inactiveClass;
+            tabEnrich.className = inactiveClass;
 
             if (tabName === "search") {
                 secSearch.classList.remove("hidden", "opacity-0", "pointer-events-none");
-                secEnrich.classList.add("hidden");
-                tabSearch.className = "flex-1 py-2.5 flex items-center justify-center gap-2 text-tactical-amber border-b-2 border-tactical-amber bg-tactical-black/40 transition";
-                tabEnrich.className = "flex-1 py-2.5 flex items-center justify-center gap-2 text-gray-400 hover:text-gray-200 border-b-2 border-transparent transition";
+                tabSearch.className = activeClass;
+            } else if (tabName === "ai") {
+                secAi.classList.remove("hidden");
+                tabAi.className = activeClass;
+                updateOfflineBadge();
             } else {
                 secEnrich.classList.remove("hidden", "opacity-0", "pointer-events-none");
-                secSearch.classList.add("hidden");
-                tabEnrich.className = "flex-1 py-2.5 flex items-center justify-center gap-2 text-tactical-amber border-b-2 border-tactical-amber bg-tactical-black/40 transition";
-                tabSearch.className = "flex-1 py-2.5 flex items-center justify-center gap-2 text-gray-400 hover:text-gray-200 border-b-2 border-transparent transition";
+                tabEnrich.className = activeClass;
                 renderSourcesList();
             }
+        }
+
+        // =========================================================================
+        // 8. MOTEUR IA EMBARQUÉ 100 % HORS-LIGNE (RAG + MODÈLE NEURAL OPTIONNEL)
+        // =========================================================================
+        let embeddedNeuralPipeline = null;
+
+        async function initEmbeddedNeuralModel() {
+            const btn = document.getElementById("btn-load-neural");
+            const status = document.getElementById("local-llm-status");
+            if (embeddedNeuralPipeline) {
+                showToast("Modèle neural déjà chargé en mémoire hors-ligne !");
+                return;
+            }
+            if (!navigator.onLine) {
+                showToast("Connexion requise une seule fois pour télécharger le modèle neural (180 Mo).");
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerText = "⏳ Téléchargement...";
+            status.innerText = "Téléchargement du cerveau IA dans le cache du téléphone (1 seule fois)...";
+            status.className = "text-[10px] text-amber-400 font-semibold truncate";
+
+            try {
+                const { pipeline, env } = await import("https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2");
+                env.allowLocalModels = false;
+                env.useBrowserCache = true;
+
+                embeddedNeuralPipeline = await pipeline("text2text-generation", "Xenova/LaMini-Flan-T5-248M", {
+                    progress_callback: (p) => {
+                        if (p.status === "progress" && p.progress) {
+                            btn.innerText = `⏳ ${Math.round(p.progress)}%`;
+                        }
+                    }
+                });
+
+                btn.innerText = "✅ IA Neurale Prête";
+                btn.className = "bg-emerald-800 text-emerald-100 px-2.5 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider shrink-0 border border-emerald-500/30";
+                status.innerText = "✓ Modèle Neural 100% Hors-Ligne actif en cache";
+                status.className = "text-[10px] text-emerald-400 font-semibold truncate";
+                showToast("IA Neurale installée hors-ligne sur votre téléphone !");
+            } catch (err) {
+                btn.disabled = false;
+                btn.innerText = "⚡ Réessayer IA";
+                status.innerText = "✓ Mode synthèse RAG instantanée actif (0 Mo)";
+                showToast("Erreur chargement neural : le moteur RAG rapide reste actif.");
+            }
+        }
+
+        function buildPocketPalPrompt(question, topCards) {
+            const contextText = topCards.map((c, i) => 
+                `[Source ${i + 1}: ${c.title}]\nRègle: ${c.summary}\nÉtapes: ${(c.steps || []).slice(0, 3).join(" | ")}${c.danger ? `\nDanger: ${c.danger}` : ""}`
+            ).join("\n\n");
+
+            return `Tu es un assistant de survie hors-ligne. Réponds en français en 5 étapes numérotées très courtes en te basant UNIQUEMENT sur ces extraits de manuels :\n\n${contextText}\n\nQuestion : ${question}`;
+        }
+
+        function copyAndLaunchPocketPal(encodedPrompt) {
+            const text = decodeURIComponent(encodedPrompt);
+            const textarea = document.createElement("textarea");
+            textarea.value = text;
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand("copy");
+            document.body.removeChild(textarea);
+            showToast("📋 Contexte copié ! Collez-le dans PocketPal (Gemma 2B).");
+        }
+
+        async function handleAskLocalAI(event) {
+            event.preventDefault();
+            const input = document.getElementById("ai-prompt-input");
+            const question = input.value.trim();
+            if (!question) return;
+            input.value = "";
+
+            const chatBox = document.getElementById("ai-chat-messages");
+
+            // Bulle utilisateur
+            const userDiv = document.createElement("div");
+            userDiv.className = "bg-tactical-olive/30 border border-tactical-olive ml-8 rounded-2xl p-3.5 text-sm text-white font-medium";
+            userDiv.innerText = question;
+            chatBox.appendChild(userDiv);
+
+            // Recherche sémantique dans les 1680+ fiches hors-ligne
+            const { baseTokens, allTokens } = expandQueryTokens(question);
+            const ranked = allCards
+                .map(card => ({ card, score: scoreCard(card, baseTokens, allTokens) }))
+                .filter(item => item.score > 0)
+                .sort((a, b) => b.score - a.score)
+                .slice(0, 4)
+                .map(item => item.card);
+
+            const aiDiv = document.createElement("div");
+            aiDiv.className = "bg-tactical-gray border border-white/10 mr-4 rounded-2xl p-4 space-y-3 shadow-lg";
+
+            if (ranked.length === 0) {
+                aiDiv.innerHTML = `
+                    <div class="text-xs font-extrabold text-amber-400 uppercase">⚠️ Aucune fiche correspondante trouvée</div>
+                    <p class="text-xs text-gray-300">Reformulez avec des mots-clés simples (ex: <em>faim, eau, froid, hémorragie, feu, abri, séisme</em>) pour que j'interroge vos manuels.</p>
+                `;
+                chatBox.appendChild(aiDiv);
+                chatBox.scrollTop = chatBox.scrollHeight;
+                return;
+            }
+
+            // Génération de la synthèse tactique multi-fiches
+            let neuralSummary = "";
+            if (embeddedNeuralPipeline) {
+                aiDiv.innerHTML = `<div class="text-xs text-tactical-amber font-bold animate-pulse">🧠 Raisonnement neural hors-ligne en cours...</div>`;
+                chatBox.appendChild(aiDiv);
+                chatBox.scrollTop = chatBox.scrollHeight;
+
+                try {
+                    const miniContext = ranked.map(c => `${c.title}: ${c.summary}`).join(" ");
+                    const prompt = `Summarize survival instructions in short bullet points for: ${question}. Context: ${miniContext.slice(0, 900)}`;
+                    const out = await embeddedNeuralPipeline(prompt, { max_new_tokens: 140 });
+                    if (out && out[0] && out[0].generated_text) {
+                        neuralSummary = out[0].generated_text;
+                    }
+                } catch (e) {}
+            }
+
+            const pocketPalPrompt = encodeURIComponent(buildPocketPalPrompt(question, ranked));
+
+            let stepsHtml = "";
+            ranked.forEach((c, idx) => {
+                const topSteps = (c.steps || []).slice(0, 2).map(s => `<li class="text-xs text-gray-200 leading-relaxed">• ${s}</li>`).join("");
+                stepsHtml += `
+                    <div onclick="openCardDetail('${c.id}')" class="bg-tactical-black/80 hover:bg-zinc-900 border border-white/10 p-3 rounded-xl cursor-pointer transition space-y-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[11px] font-extrabold text-tactical-amber uppercase">${idx + 1}. ${c.title}</span>
+                            <span class="text-[10px] text-gray-500 shrink-0">Ouvrir →</span>
+                        </div>
+                        <p class="text-xs font-semibold text-emerald-300">${c.summary}</p>
+                        <ul class="space-y-1 pt-1">${topSteps}</ul>
+                        ${c.danger ? `<div class="text-[11px] text-red-400 font-semibold pt-1">⚠️ ${c.danger}</div>` : ""}
+                    </div>
+                `;
+            });
+
+            aiDiv.innerHTML = `
+                <div class="flex items-center justify-between border-b border-white/10 pb-2">
+                    <span class="text-xs font-extrabold text-emerald-400 uppercase tracking-wider">🧠 Plan d'action IA (${ranked.length} manuels croisés)</span>
+                    <button onclick="copyAndLaunchPocketPal('${pocketPalPrompt}')" class="bg-zinc-800 hover:bg-zinc-700 text-gray-200 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase border border-white/10">
+                        📋 Copier pour PocketPal
+                    </button>
+                </div>
+                ${neuralSummary ? `<div class="bg-emerald-950/40 border-l-2 border-emerald-400 p-2.5 text-xs text-white rounded-r-lg">${neuralSummary}</div>` : ""}
+                <div class="space-y-2.5">${stepsHtml}</div>
+            `;
+
+            if (!embeddedNeuralPipeline) {
+                chatBox.appendChild(aiDiv);
+            }
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
         }
 
         function updateNetworkBadge() {
@@ -1731,6 +1954,9 @@
         window.requestDeleteSource = requestDeleteSource;
         window.closeConfirmDelete = closeConfirmDelete;
         window.saveCustomFirebaseConfig = saveCustomFirebaseConfig;
+        window.initEmbeddedNeuralModel = initEmbeddedNeuralModel;
+        window.handleAskLocalAI = handleAskLocalAI;
+        window.copyAndLaunchPocketPal = copyAndLaunchPocketPal;
 
         function setupDynamicPWA() {
             const manifest = {
