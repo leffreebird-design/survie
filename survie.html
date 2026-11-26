@@ -1,0 +1,1803 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0a0a0a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Survie-App">
+    <title>Survie-App — Terminal Tactique Hors-Ligne</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
+    <!-- PDF.js pour import direct local -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'tactical-black': '#09090b',
+                        'tactical-gray': '#18181b',
+                        'tactical-gray-light': '#27272a',
+                        'tactical-olive': '#4d5d26',
+                        'tactical-olive-bright': '#6b8235',
+                        'tactical-amber': '#d97706',
+                        'danger-red': '#dc2626'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Oswald', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: #18181b; }
+        ::-webkit-scrollbar-thumb { background: #4d5d26; border-radius: 3px; }
+        
+        body {
+            -webkit-tap-highlight-color: transparent;
+            background-color: #09090b;
+            overscroll-behavior-y: none;
+            height: 100dvh;
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        mark {
+            background-color: rgba(217, 119, 6, 0.35);
+            color: #fef3c7;
+            padding: 0 2px;
+            border-radius: 3px;
+            font-weight: 700;
+        }
+    </style>
+</head>
+<body class="bg-tactical-black text-gray-100 flex flex-col font-sans overflow-hidden selection:bg-tactical-olive selection:text-white">
+
+    <!-- HEADER TACTIQUE -->
+    <header class="bg-tactical-gray border-b border-tactical-gray-light px-3 py-2.5 flex justify-between items-center z-20 shrink-0 shadow-lg">
+        <div class="flex items-center gap-2 min-w-0">
+            <div class="w-8 h-8 rounded-xl bg-tactical-olive flex items-center justify-center shadow-inner border border-white/10 text-base shrink-0">
+                🛡️
+            </div>
+            <div class="min-w-0">
+                <h1 class="font-display text-lg sm:text-xl tracking-wider font-bold text-white uppercase leading-none">Survie<span class="text-tactical-olive-bright">-OS</span></h1>
+                <p id="offline-db-badge" class="text-[10px] sm:text-[11px] font-semibold text-emerald-400 tracking-wide mt-0.5 truncate">
+                    ✓ PRÊT HORS-LIGNE (0 fiches)
+                </p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="forceHardRefresh()" title="Forcer la mise à jour du cache" class="bg-tactical-gray-light hover:bg-zinc-700 text-gray-200 px-2 py-1.5 rounded-xl border border-white/10 text-[11px] font-bold uppercase tracking-wider transition flex items-center gap-1">
+                <span>🔄</span>
+                <span class="hidden sm:inline">Maj</span>
+            </button>
+            <button onclick="openInstallModal()" id="btn-install-mobile" class="bg-tactical-gray-light hover:bg-tactical-olive text-gray-200 hover:text-white px-2.5 py-1.5 rounded-xl border border-white/10 text-[11px] font-bold uppercase tracking-wider transition flex items-center gap-1">
+                <span>📲</span>
+                <span>Installer</span>
+            </button>
+            <div id="network-indicator" class="flex items-center gap-1.5 bg-tactical-black px-2 py-1.5 rounded-xl border border-white/10 text-[10px] font-bold uppercase tracking-wider">
+                <div id="network-dot" class="w-2 h-2 rounded-full bg-emerald-500"></div>
+                <span id="network-text" class="text-gray-300">Autonome</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- NAVIGATION HAUTE TACTILE -->
+    <nav class="bg-tactical-gray border-b border-tactical-gray-light shrink-0 z-20 shadow-md">
+        <div class="max-w-3xl mx-auto flex">
+            <button onclick="switchTab('search')" id="tab-search" class="flex-1 py-2.5 flex items-center justify-center gap-2 text-tactical-amber border-b-2 border-tactical-amber bg-tactical-black/40 transition">
+                <span class="text-sm">🔍</span>
+                <span class="text-xs font-extrabold uppercase tracking-wider">Urgence & Recherche</span>
+            </button>
+            <button onclick="switchTab('enrich')" id="tab-enrich" class="flex-1 py-2.5 flex items-center justify-center gap-2 text-gray-400 hover:text-gray-200 border-b-2 border-transparent transition">
+                <span class="text-sm">📥</span>
+                <span class="text-xs font-extrabold uppercase tracking-wider">Enrichir / Base PDF</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- MAIN CONTAINER -->
+    <main class="flex-1 relative overflow-hidden flex flex-col">
+
+        <!-- ========================================================= -->
+        <!-- ONGLET 1 : RECHERCHE & URGENCE (INSTANTANÉ HORS-LIGNE)    -->
+        <!-- ========================================================= -->
+        <section id="sec-search" class="absolute inset-0 flex flex-col z-10 transition-opacity duration-200">
+            
+            <!-- Barre de recherche fixe en haut -->
+            <div class="bg-tactical-gray/95 backdrop-blur-md px-3.5 pt-2.5 pb-2 border-b border-tactical-gray-light shrink-0 space-y-2">
+                <div class="relative flex items-center">
+                    <span class="absolute left-3 text-tactical-amber text-sm">🔎</span>
+                    <input 
+                        type="text" 
+                        id="instant-search" 
+                        oninput="handleSearchInput(this.value)"
+                        placeholder="Ex: j'ai faim, eau sale, hémorragie, froid..." 
+                        class="w-full bg-tactical-black text-white pl-9 pr-9 py-2.5 rounded-xl border border-tactical-gray-light focus:border-tactical-amber focus:outline-none text-sm font-medium placeholder-gray-500 shadow-inner"
+                        autocomplete="off"
+                    >
+                    <button onclick="clearSearch()" id="btn-clear-search" class="hidden absolute right-3 text-gray-400 hover:text-white p-1 text-sm font-bold">
+                        ✕
+                    </button>
+                </div>
+
+                <!-- Filtres catégories -->
+                <div id="category-pills" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                    <!-- Injecté par JS -->
+                </div>
+            </div>
+
+            <!-- Zone scrollable des résultats -->
+            <div class="flex-1 overflow-y-auto p-3.5 space-y-3.5 pb-32">
+                
+                <!-- Accès rapides critiques -->
+                <div id="quick-triggers" class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Réflexes d'urgence immédiats</span>
+                        <span id="search-speed" class="text-[10px] text-gray-500 font-mono">0.001s</span>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        <button onclick="quickQuery('faim manger')" class="bg-tactical-gray hover:bg-tactical-gray-light border border-white/10 p-2.5 rounded-xl flex items-center gap-2 text-left transition active:scale-95">
+                            <span class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 text-base">🍽️</span>
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-white truncate">J'ai faim</div>
+                                <div class="text-[10px] text-gray-400 truncate">Aliments & test 8h</div>
+                            </div>
+                        </button>
+                        <button onclick="quickQuery('purifier eau')" class="bg-tactical-gray hover:bg-tactical-gray-light border border-white/10 p-2.5 rounded-xl flex items-center gap-2 text-left transition active:scale-95">
+                            <span class="w-8 h-8 rounded-lg bg-cyan-500/20 text-cyan-400 flex items-center justify-center shrink-0 text-base">💧</span>
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-white truncate">Eau potable</div>
+                                <div class="text-[10px] text-gray-400 truncate">Javel, ébullition</div>
+                            </div>
+                        </button>
+                        <button onclick="quickQuery('hemorragie sang')" class="bg-tactical-gray hover:bg-tactical-gray-light border border-white/10 p-2.5 rounded-xl flex items-center gap-2 text-left transition active:scale-95">
+                            <span class="w-8 h-8 rounded-lg bg-red-500/20 text-red-400 flex items-center justify-center shrink-0 text-base">🩸</span>
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-white truncate">Hémorragie</div>
+                                <div class="text-[10px] text-gray-400 truncate">Compression, garrot</div>
+                            </div>
+                        </button>
+                        <button onclick="quickQuery('hypothermie gelure')" class="bg-tactical-gray hover:bg-tactical-gray-light border border-white/10 p-2.5 rounded-xl flex items-center gap-2 text-left transition active:scale-95">
+                            <span class="w-8 h-8 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center shrink-0 text-base">🥶</span>
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-white truncate">Froid / Gelures</div>
+                                <div class="text-[10px] text-gray-400 truncate">Hypothermie, abri</div>
+                            </div>
+                        </button>
+                        <button onclick="quickQuery('feu sans allumettes')" class="bg-tactical-gray hover:bg-tactical-gray-light border border-white/10 p-2.5 rounded-xl flex items-center gap-2 text-left transition active:scale-95">
+                            <span class="w-8 h-8 rounded-lg bg-orange-500/20 text-orange-400 flex items-center justify-center shrink-0 text-base">🔥</span>
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-white truncate">Faire du feu</div>
+                                <div class="text-[10px] text-gray-400 truncate">Silex, archet, loupe</div>
+                            </div>
+                        </button>
+                        <button onclick="quickQuery('seisme voiture')" class="bg-tactical-gray hover:bg-tactical-gray-light border border-white/10 p-2.5 rounded-xl flex items-center gap-2 text-left transition active:scale-95">
+                            <span class="w-8 h-8 rounded-lg bg-purple-500/20 text-purple-400 flex items-center justify-center shrink-0 text-base">🏚️</span>
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-white truncate">Catastrophes</div>
+                                <div class="text-[10px] text-gray-400 truncate">Séisme, voiture, tir</div>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- En-tête liste des fiches -->
+                <div class="flex items-center justify-between pt-1">
+                    <span id="results-count" class="text-xs font-bold text-gray-400 uppercase tracking-wider">Toutes les fiches</span>
+                </div>
+
+                <!-- Liste des cartes de résultats -->
+                <div id="cards-list" class="space-y-3">
+                    <!-- Injecté par JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- ONGLET 2 : ENRICHIR LA BASE (INGESTION PDF 100% AUTO)     -->
+        <!-- ========================================================= -->
+        <section id="sec-enrich" class="hidden absolute inset-0 overflow-y-auto p-4 z-10 pb-32">
+            <div class="max-w-3xl mx-auto space-y-5">
+                
+                <!-- ZONE UNIQUE D'INGESTION AUTOMATISÉE -->
+                <div id="pdf-drop-zone" class="bg-tactical-gray border border-tactical-olive/60 rounded-2xl p-5 space-y-4 shadow-lg transition-colors">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <h2 class="font-display text-xl text-white uppercase flex items-center gap-2">
+                                <span>⚡</span>
+                                Ingérer des Manuels PDF
+                            </h2>
+                            <p class="text-xs text-gray-300 mt-1 leading-relaxed">
+                                Sélectionnez ou glissez vos PDF. L'application extrait le texte et génère automatiquement les fiches réflexes (synthèse IA intelligente si en ligne, indexation directe si hors-ligne).
+                            </p>
+                        </div>
+                    </div>
+
+                    <button onclick="document.getElementById('pdf-file-input').click()" class="w-full border-2 border-dashed border-tactical-olive hover:border-tactical-amber bg-tactical-black/70 hover:bg-tactical-black text-white rounded-2xl p-6 flex flex-col items-center justify-center gap-2.5 transition active:scale-[0.99] cursor-pointer">
+                        <div class="w-12 h-12 rounded-full bg-tactical-olive/30 border border-tactical-olive flex items-center justify-center text-2xl">
+                            📄
+                        </div>
+                        <span class="font-display text-base uppercase tracking-wider font-bold">Ingérer des PDF</span>
+                        <span class="text-[11px] text-gray-400">Cliquez pour choisir un ou plusieurs fichiers (.pdf)</span>
+                    </button>
+                    <input type="file" id="pdf-file-input" accept=".pdf" multiple class="hidden" onchange="handlePdfUpload(event)">
+                    
+                    <!-- Barre de progression automatisée -->
+                    <div id="pdf-progress" class="hidden bg-tactical-black border border-tactical-amber/50 p-4 rounded-xl space-y-2.5">
+                        <div class="flex items-center justify-between text-xs font-bold">
+                            <span class="text-tactical-amber flex items-center gap-2">
+                                <span>⚙️</span>
+                                <span id="pdf-progress-title">Traitement en cours...</span>
+                            </span>
+                            <span id="pdf-progress-percent" class="text-gray-300">0%</span>
+                        </div>
+                        <div class="w-full bg-zinc-800 rounded-full h-2 overflow-hidden">
+                            <div id="pdf-progress-bar" class="bg-tactical-amber h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+                        </div>
+                        <p id="pdf-progress-text" class="text-[11px] text-gray-400 truncate">Analyse du document...</p>
+                    </div>
+                </div>
+
+                <!-- Sauvegarde & Transfert (Backup) -->
+                <div class="bg-tactical-gray border border-white/10 rounded-2xl p-4 space-y-3">
+                    <h3 class="font-display text-lg text-white uppercase flex items-center gap-2">
+                        <span>💾</span>
+                        Sauvegarde & Clonage de la Base
+                    </h3>
+                    <p class="text-xs text-gray-400">
+                        Exportez toutes vos fiches (pré-compilées + vos ajouts) dans un fichier unique pour le transférer sur un autre téléphone ou le garder sur clé USB.
+                    </p>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button onclick="exportFullDatabase()" class="bg-tactical-gray-light hover:bg-zinc-700 text-white font-bold py-3 px-3 rounded-xl text-xs uppercase tracking-wider border border-white/10 flex items-center justify-center gap-2">
+                            <span>⬇️</span> Exporter (.JSON)
+                        </button>
+                        <button onclick="document.getElementById('db-file-input').click()" class="bg-tactical-gray-light hover:bg-zinc-700 text-white font-bold py-3 px-3 rounded-xl text-xs uppercase tracking-wider border border-white/10 flex items-center justify-center gap-2">
+                            <span>📂</span> Restaurer (.JSON)
+                        </button>
+                        <input type="file" id="db-file-input" accept=".json" class="hidden" onchange="importDatabaseFile(event)">
+                    </div>
+                </div>
+
+                <!-- Configuration Synchro Cloud -->
+                <div class="bg-tactical-gray border border-white/10 rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-display text-lg text-white uppercase flex items-center gap-2">
+                            <span>🌍</span>
+                            Base Collaborative Partagée (Temps Réel)
+                        </h3>
+                        <span id="cloud-status-tag" class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-zinc-800 text-gray-400">Local</span>
+                    </div>
+                    <p class="text-xs text-gray-300 leading-relaxed">
+                        Pour que tout le monde reçoive automatiquement les fiches ajoutées par n'importe quel utilisateur (et les garde hors-ligne) : collez votre configuration Firebase ci-dessous, puis cliquez sur <strong>« Télécharger index.html »</strong> pour la mettre en ligne.
+                    </p>
+                    <textarea id="firebase-config-input" rows="2" placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "...", ...}' class="w-full bg-tactical-black text-gray-200 text-xs font-mono p-2.5 rounded-xl border border-white/10 focus:border-emerald-400 focus:outline-none"></textarea>
+                    <button onclick="saveCustomFirebaseConfig()" class="w-full bg-emerald-800/60 hover:bg-emerald-700 text-emerald-100 font-bold py-2.5 px-3 rounded-xl text-xs uppercase tracking-wider border border-emerald-500/30 transition">
+                        Connecter & Synchroniser maintenant
+                    </button>
+                </div>
+
+                <!-- Liste des sources indexées -->
+                <div class="space-y-2">
+                    <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider px-1">Manuels & Sources en mémoire</h3>
+                    <div id="sources-list" class="space-y-2">
+                        <!-- Injecté par JS -->
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- VUE PLEIN ÉCRAN : LECTURE FICHE URGENCE (HAUTE LISIBILITÉ)-->
+        <!-- ========================================================= -->
+        <div id="card-detail-modal" class="hidden fixed inset-0 bg-tactical-black z-40 flex flex-col">
+            <div class="bg-tactical-gray px-4 py-3 flex items-center justify-between border-b border-tactical-gray-light shrink-0 shadow-md">
+                <button onclick="closeCardDetail()" class="flex items-center gap-2 bg-tactical-gray-light hover:bg-zinc-700 text-white px-3.5 py-2 rounded-xl font-bold text-xs uppercase tracking-wider">
+                    <span>←</span> Retour
+                </button>
+                <span id="detail-category-badge" class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-tactical-olive/30 text-tactical-olive-bright border border-tactical-olive/40">
+                    Catégorie
+                </span>
+            </div>
+
+            <div id="detail-scroll-area" class="flex-1 overflow-y-auto p-5 max-w-3xl w-full mx-auto space-y-5 pb-32">
+                <div>
+                    <h2 id="detail-title" class="font-display text-2xl sm:text-3xl text-white uppercase font-bold leading-tight">Titre de la fiche</h2>
+                    <p id="detail-source" class="text-xs text-gray-400 mt-1 flex items-center gap-1.5">
+                        <span>📖</span>
+                        <span>Source</span>
+                    </p>
+                </div>
+
+                <!-- Résumé action immédiate -->
+                <div id="detail-summary-box" class="bg-emerald-950/40 border-l-4 border-emerald-500 p-4 rounded-r-xl">
+                    <div class="text-xs font-extrabold text-emerald-400 uppercase tracking-wider mb-1">
+                        ⚡ Règle d'or / Action immédiate
+                    </div>
+                    <p id="detail-summary" class="text-base font-semibold text-white leading-snug"></p>
+                </div>
+
+                <!-- Étapes numérotées -->
+                <div class="space-y-2.5">
+                    <h3 class="text-xs font-extrabold text-gray-400 uppercase tracking-wider">Procédure étape par étape</h3>
+                    <ol id="detail-steps" class="space-y-3">
+                        <!-- Injecté par JS -->
+                    </ol>
+                </div>
+
+                <!-- Interdits / Dangers mortels -->
+                <div id="detail-danger-box" class="bg-red-950/40 border-l-4 border-danger-red p-4 rounded-r-xl">
+                    <div class="text-xs font-extrabold text-red-400 uppercase tracking-wider mb-1">
+                        ⚠️ Interdits & Dangers critiques
+                    </div>
+                    <p id="detail-danger" class="text-sm font-medium text-red-100 leading-relaxed"></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================================= -->
+        <!-- MODALE D'INSTALLATION MOBILE (OFFLINE / ÉCRAN D'ACCUEIL)  -->
+        <!-- ========================================================= -->
+        <div id="install-modal" class="hidden fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div class="bg-tactical-gray border border-tactical-olive rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+                <div class="flex justify-between items-center border-b border-white/10 pb-3">
+                    <h3 class="font-display text-xl text-white uppercase font-bold">
+                        📲 Installer sur Mobile (100% Hors-Ligne)
+                    </h3>
+                    <button onclick="closeInstallModal()" class="text-gray-400 hover:text-white p-1 text-lg font-bold">
+                        ✕
+                    </button>
+                </div>
+
+                <div class="space-y-3 text-xs text-gray-300 leading-relaxed">
+                    <p class="font-semibold text-white">Pour que l'application s'ouvre instantanément sans aucun réseau internet :</p>
+                    
+                    <div class="bg-tactical-black p-3 rounded-xl border border-white/10 space-y-1.5">
+                        <div class="font-bold text-emerald-400 uppercase">🤖 Sur Android (Chrome) :</div>
+                        <p>1. Ouvrez votre lien en ligne dans Chrome.</p>
+                        <p>2. Appuyez sur les <strong>3 points (⋮)</strong> en haut à droite puis <strong>« Ajouter à l'écran d'accueil »</strong> (ou « Installer l'application »).</p>
+                    </div>
+
+                    <div class="bg-tactical-black p-3 rounded-xl border border-white/10 space-y-1.5">
+                        <div class="font-bold text-cyan-400 uppercase">🍎 Sur iPhone / iPad (Safari) :</div>
+                        <p>1. Ouvrez la page dans <strong>Safari</strong>.</p>
+                        <p>2. Appuyez sur le bouton <strong>Partager</strong> puis <strong>« Sur l'écran d'accueil »</strong>.</p>
+                    </div>
+
+                    <button onclick="downloadStandaloneHtml()" class="w-full bg-tactical-olive hover:bg-tactical-olive-bright text-white font-bold py-3 px-4 rounded-xl uppercase tracking-wider text-xs flex items-center justify-center gap-2 transition shadow-lg">
+                        <span>⬇️</span>
+                        Télécharger index.html (avec mes <span id="export-count-badge">18</span> fiches intégrées)
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODALE CONFIRMATION SUPPRESSION -->
+        <div id="confirm-delete-modal" class="hidden fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div class="bg-tactical-gray border border-danger-red/60 rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
+                <h3 class="font-display text-lg text-white uppercase font-bold flex items-center gap-2">
+                    <span>🗑️</span> Supprimer ce manuel ?
+                </h3>
+                <p id="confirm-delete-text" class="text-xs text-gray-300 leading-relaxed"></p>
+                <div class="flex gap-2.5 pt-1">
+                    <button onclick="closeConfirmDelete()" class="flex-1 bg-tactical-gray-light hover:bg-zinc-700 text-white font-bold py-2.5 rounded-xl text-xs uppercase tracking-wider">Annuler</button>
+                    <button id="btn-confirm-delete-yes" class="flex-1 bg-danger-red hover:bg-red-700 text-white font-bold py-2.5 rounded-xl text-xs uppercase tracking-wider">Supprimer</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- NOTIFICATION TOAST -->
+        <div id="toast" class="fixed bottom-24 left-1/2 -translate-x-1/2 bg-zinc-900 border border-tactical-amber text-white px-4 py-2.5 rounded-full shadow-2xl text-xs font-bold uppercase tracking-wider z-50 hidden transition-opacity">
+            Notification
+        </div>
+
+    </main>
+
+    <script type="module">
+        // =========================================================================
+        // 0. SYNCHRONISATION CLOUD TEMPS RÉEL (FIREBASE FIRESTORE + CACHE LOCAL)
+        // =========================================================================
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        let cloudDb = null;
+        let cloudAuth = null;
+        let cloudUser = null;
+        let cloudCardsMap = new Map();
+        let cloudSourcesMap = new Map();
+        const appId = typeof __app_id !== "undefined" ? __app_id : "survie-os-prod";
+
+        /* EMBEDDED_FIREBASE_START */
+        const EMBEDDED_FIREBASE_CONFIG = null;
+        /* EMBEDDED_FIREBASE_END */
+
+        function getActiveFirebaseConfig() {
+            if (typeof __firebase_config !== "undefined" && __firebase_config) {
+                return JSON.parse(__firebase_config);
+            }
+            if (EMBEDDED_FIREBASE_CONFIG) {
+                return EMBEDDED_FIREBASE_CONFIG;
+            }
+            const saved = localStorage.getItem("survie_os_firebase_config");
+            if (saved) {
+                try { return JSON.parse(saved); } catch (e) { return null; }
+            }
+            return null;
+        }
+
+        async function saveCustomFirebaseConfig() {
+            const raw = document.getElementById("firebase-config-input").value.trim();
+            if (!raw) {
+                localStorage.removeItem("survie_os_firebase_config");
+                showToast("Configuration cloud effacée.");
+                return;
+            }
+            try {
+                const parsed = JSON.parse(raw);
+                if (!parsed.projectId || !parsed.apiKey) throw new Error("Clés manquantes");
+                localStorage.setItem("survie_os_firebase_config", JSON.stringify(parsed));
+                showToast("Configuration enregistrée ! Connexion au cloud...");
+                await initCloudSync();
+                await pushCardsToCloud(allCards);
+            } catch (e) {
+                showToast("Format JSON Firebase invalide.");
+            }
+        }
+
+        async function initCloudSync() {
+            try {
+                const firebaseConfig = getActiveFirebaseConfig();
+                const statusTag = document.getElementById("cloud-status-tag");
+                if (!firebaseConfig) {
+                    if (statusTag) statusTag.innerText = "Non configuré";
+                    return;
+                }
+                const app = initializeApp(firebaseConfig);
+                cloudDb = getFirestore(app);
+                cloudAuth = getAuth(app);
+
+                if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(cloudAuth, __initial_auth_token);
+                    cloudUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(cloudAuth);
+                    cloudUser = cred.user;
+                }
+
+                if (!cloudUser) return;
+                if (statusTag) {
+                    statusTag.innerText = "Partagé (En direct)";
+                    statusTag.className = "text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-500/30";
+                }
+
+                // Écoute temps réel des fiches partagées : FUSION STRICTEMENT ADDITIVE (ne réduit jamais la base locale)
+                const cardsCol = collection(cloudDb, "artifacts", appId, "public", "data", "cards");
+                onSnapshot(cardsCol, async (snapshot) => {
+                    const syncedCards = [];
+                    cloudCardsMap.clear();
+                    snapshot.forEach(docSnap => {
+                        const data = docSnap.data();
+                        if (data && data.id) {
+                            cloudCardsMap.set(data.id, data);
+                            syncedCards.push(data);
+                        }
+                    });
+
+                    // Si le cloud contient de nouvelles fiches absentes en local, on les ajoute
+                    if (syncedCards.length > 0) {
+                        await saveCardsBatchLocal(syncedCards);
+                    }
+
+                    // Si notre base locale (ex: les 1680 fiches gravées dans index.html) contient des fiches absentes du cloud, on les pousse vers le cloud !
+                    const missingInCloud = allCards.filter(c => !cloudCardsMap.has(c.id));
+                    if (missingInCloud.length > 0 && navigator.onLine) {
+                        pushCardsToCloud(missingInCloud).catch(() => {});
+                    }
+
+                    await loadAllCards();
+                    renderCategories();
+                    executeSearch();
+                    updateNetworkBadge();
+                }, (err) => {
+                    console.warn("Sync fiches hors-ligne:", err.message);
+                });
+
+                // Écoute temps réel des sources PDF indexées
+                const sourcesCol = collection(cloudDb, "artifacts", appId, "public", "data", "sources");
+                onSnapshot(sourcesCol, async (snapshot) => {
+                    cloudSourcesMap.clear();
+                    snapshot.forEach(docSnap => {
+                        const data = docSnap.data();
+                        if (data && data.id) {
+                            cloudSourcesMap.set(data.id, data);
+                            saveSourceRecordLocal(data);
+                        }
+                    });
+                    renderSourcesList();
+                }, (err) => {
+                    console.warn("Sync sources hors-ligne:", err.message);
+                });
+            } catch (e) {
+                console.warn("Mode 100% local actif:", e.message);
+            }
+        }
+
+        async function pushCardsToCloud(cardsArray) {
+            if (!cloudDb || !cloudUser) return;
+            for (const card of cardsArray) {
+                const ref = doc(cloudDb, "artifacts", appId, "public", "data", "cards", card.id);
+                await setDoc(ref, card);
+            }
+        }
+
+        async function pushSourceToCloud(sourceObj) {
+            if (!cloudDb || !cloudUser) return;
+            const ref = doc(cloudDb, "artifacts", appId, "public", "data", "sources", sourceObj.id);
+            await setDoc(ref, sourceObj);
+        }
+
+        async function removeSourceFromCloud(sourceId, cardIds) {
+            if (!cloudDb || !cloudUser) return;
+            for (const cid of cardIds) {
+                await deleteDoc(doc(cloudDb, "artifacts", appId, "public", "data", "cards", cid));
+            }
+            await deleteDoc(doc(cloudDb, "artifacts", appId, "public", "data", "sources", sourceId));
+        }
+
+        // =========================================================================
+        // 1. BASE DE CONNAISSANCES PRÉ-COMPILÉE (EXTRAITE DE VOS 3 MANUELS PDF)
+        // =========================================================================
+        /* EMBEDDED_CARDS_START */
+        const PRECOMPILED_CARDS = [
+            {
+                id: "faim-comestibilite",
+                title: "J'ai faim : Règle de comestibilité & Rationnement",
+                category: "Eau & Faim",
+                tags: "faim manger nourriture aliment plante sauvage poison test comestibilite rationnement",
+                source: "Comment-Survivre-France-1953.pdf (p. 45-46)",
+                summary: "Ne mangez jamais si vous avez moins d'un demi-litre d'eau par jour. Pour tout aliment sauvage inconnu, appliquez le test strict de 16 heures.",
+                steps: [
+                    "Vérifiez votre réserve d'eau : sans eau (< 0,5 L/jour), ne mangez que des sucres durs ou rien du tout (la digestion consomme l'eau du corps).",
+                    "Rationnez vos vivres en tiers : consommez 2/3 durant la première moitié de l'attente estimée, et gardez 1/3 pour la seconde moitié.",
+                    "Test de comestibilité (Étape 1) : goûtez une petite cuillerée de l'aliment inconnu (cru ou cuit) et attendez 8 heures sans rien manger d'autre.",
+                    "Test de comestibilité (Étape 2) : sans vomissement ni diarrhée, mangez une poignée et attendez encore 8 heures. Sans trouble, l'aliment est sûr.",
+                    "Privilégiez la cuisson à l'eau bouillante (jetez l'eau de cuisson) et recherchez en priorité les animaux (insectes, larves, poissons, oiseaux, rongeurs), plus nutritifs que les végétaux."
+                ],
+                danger: "Rejetez tout végétal à sève laiteuse, au goût amer ou savonneux, ainsi que les champignons sauvages, la cicutaire aquatique et le mancenillier."
+            },
+            {
+                id: "faim-plantes-toxiques",
+                title: "Plantes et baies mortelles à éviter absolument",
+                category: "Eau & Faim",
+                tags: "faim manger plante baie champignon poison toxique veneneux amanite lierre",
+                source: "Comment-Survivre-France-1953.pdf (p. 55-76) & Manuel Campeuse (p. 60)",
+                summary: "Règle mnémotechnique : « Trois folioles ? Tu t'affoles. Blanches baies ? Tu mourrais ! »",
+                steps: [
+                    "Évitez tous les champignons des forêts (amanite phalloïde blanche à volve enterrée, amanite tue-mouches rouge/orange à points blancs).",
+                    "Évitez la cicutaire aquatique (racine creuse cloisonnée, ressemble au persil/carotte sauvage) et l'herbe de Saint-Christophe (baies en grappes).",
+                    "Reconnaissez le lierre et le chêne vénéneux : feuilles toujours groupées par 3 folioles et baies blanches cireuses. Ne brûlez jamais ces plantes (fumée toxique).",
+                    "En zone tropicale/côtière, fuyez le mancenillier (petite pomme verte sur arbuste côtier : mortel) et le sablier (écorce blanchâtre à épines et sève laiteuse)."
+                ],
+                danger: "Ne touchez même pas les feuilles sèches du sumac ou du lierre vénéneux : la sève huileuse reste active des mois sur les vêtements et chaussures."
+            },
+            {
+                id: "faim-cuisine-collective",
+                title: "Cuisine de survie : Céréales, légumineuses et cuisson sans ustensile",
+                category: "Eau & Faim",
+                tags: "faim manger cuisiner riz boulgour lentilles pois chiches feu braises sans ustensile",
+                source: "Cuisine-De-Survie-Recettes.pdf (p. 9, 31, 47) & Manuel Campeuse (p. 51)",
+                summary: "Optimisez l'eau et le combustible pour cuire féculents et légumes, même sans casserole.",
+                steps: [
+                    "Riz pilaf économique : faites revenir le riz dans un peu d'huile, ajoutez exactement 2 fois son volume d'eau. Dès que des cratères apparaissent en surface, couvrez et coupez le feu 5 min après.",
+                    "Boulgour sans feu continu : jetez le boulgour dans 2 fois son volume d'eau bouillante salée, coupez immédiatement le feu et couvrez 15 à 20 min.",
+                    "Légumineuses (pois chiches, haricots) : trempez-les 12h à l'avance (3x leur volume d'eau) et cuisez-les départ à l'eau froide SANS sel (le sel durcit la peau).",
+                    "Cuisson sans ustensile : enroulez de la pâte à pain autour d'un bâton vert écorcé au-dessus des braises, ou enduisez pommes de terre/carottes de boue épaisse directement dans les braises (30-40 min)."
+                ],
+                danger: "Ne laissez jamais de denrées périssables (sauces, œufs) à température ambiante > 10°C."
+            },
+            {
+                id: "eau-purification",
+                title: "Purifier de l'eau suspecte (Javel, Ébullition, Iode)",
+                category: "Eau & Faim",
+                tags: "soif eau boire purifier javel bouillir iode filtre sale riviere",
+                source: "Manuel-de-la-campeuse.pdf (p. 73) & Manuel 1953 (p. 41)",
+                summary: "Toute eau de surface (rivière, lac, marais) doit être purifiée avant consommation pour éviter dysenterie et lambliase.",
+                steps: [
+                    "Méthode 1 — Ébullition (la plus sûre) : portez l'eau à gros bouillons constants et maintenez l'ébullition pendant 3 à 7 minutes.",
+                    "Méthode 2 — Eau de Javel (pour 1 litre d'eau claire) : ajoutez 4 gouttes de Javel à 4-6 % d'hypochlorite de sodium (ou 20 gouttes si Javel à 1 %). Couvrez et attendez 30 minutes.",
+                    "Vérifiez le dosage de Javel : l'eau doit avoir une très légère odeur de chlore. Sinon, ajoutez 2 gouttes et attendez encore 15 min.",
+                    "Méthode 3 — Teinture d'iode : versez 2 à 3 gouttes par litre d'eau et laissez agir 30 minutes avant de boire."
+                ],
+                danger: "Ne buvez jamais d'urine, d'eau de mer pure, ni la sève laiteuse d'une plante grimpante ou d'un cactus."
+            },
+            {
+                id: "eau-trouver-desert-jungle",
+                title: "Trouver de l'eau dans la nature (Désert, Jungle, Falaise)",
+                category: "Eau & Faim",
+                tags: "soif eau trouver desert falaise bambou liane rosee plage",
+                source: "Comment-Survivre-France-1953.pdf (p. 41-44) & Cuisine de survie (p. 5)",
+                summary: "Cherchez à la base des falaises rocheuses, dans les courbes extérieures des lits asséchés ou dans les plantes.",
+                steps: [
+                    "Au pied d'une falaise rocheuse : creusez ou inspectez la base des parois où l'eau de ruissellement s'accumule.",
+                    "Dans un lit de rivière asséché : creusez au point le plus bas de la courbe extérieure du méandre jusqu'au sable humide.",
+                    "Sur une plage : creusez juste au-dessus de la ligne de marée haute et arrêtez dès que l'eau apparaît (l'eau douce flotte au-dessus de l'eau salée).",
+                    "Dans les plantes : secouez les vieux bambous jaunâtres (entaillez à la base du nœud si vous entendez un glouglou) ou coupez une grosse liane non laiteuse.",
+                    "En zone polaire : faites toujours fondre de la glace bleutée ancienne plutôt que de la neige (plus d'eau pour moins de combustible)."
+                ],
+                danger: "Abstenez-vous de boire pendant les premières 24 heures de pénurie (l'organisme gère mieux l'eau ensuite)."
+            },
+            {
+                id: "secours-hemorragie",
+                title: "Arrêter une forte hémorragie & Points de compression",
+                category: "Urgence Vitale",
+                tags: "sang hemorragie plaie blessure coupure garrot artere compression",
+                source: "Manuel-de-la-campeuse.pdf (p. 36) & Manuel 1953 (p. 5)",
+                summary: "Comprimez immédiatement la plaie avec un tampon propre et surélevez le membre au-dessus du cœur.",
+                steps: [
+                    "Appliquez immédiatement un tampon de gaze ou un vêtement propre directement sur la plaie et appuyez fortement avec la main.",
+                    "Surélevez le bras ou la jambe blessée au-dessus du niveau du cœur (sauf fracture).",
+                    "Si le tampon est traversé par le sang, ne le retirez pas : ajoutez un second tampon par-dessus et maintenez la pression.",
+                    "Si le sang jaillit par saccades (artère sectionnée) : comprimez l'artère contre l'os entre la plaie et le cœur (face interne du bras ou pli de l'aine pour la jambe).",
+                    "En dernier recours (membre broyé ou hémorragie incontrôlable) : posez un garrot large entre la plaie et le cœur, notez l'heure et desserrez brièvement toutes les 15-20 minutes."
+                ],
+                danger: "N'utilisez jamais de ficelle fine comme garrot (sectionne les tissus). Ne donnez pas d'alcool au blessé."
+            },
+            {
+                id: "secours-arret-cardio-rcp",
+                title: "Arrêt respiratoire, Réanimation (RCP) & Étouffement",
+                category: "Urgence Vitale",
+                tags: "respiration coeur pouls rcp massage cardiaque etouffement heimlich",
+                source: "Manuel-de-la-campeuse.pdf (p. 35-37)",
+                summary: "Le cerveau subit des lésions après 4 minutes sans oxygène. Dégagez les voies aériennes et commencez la RCP sans délai.",
+                steps: [
+                    "Ouverture des voies aériennes : allongez la victime sur le dos, basculez doucement la tête en arrière en soulevant le menton.",
+                    "Si la victime ne respire pas : pincez les narines et effectuez 2 insufflations lentes (bouche-à-bouche) en vérifiant que la poitrine se soulève.",
+                    "Vérifiez le pouls carotidien (creux du cou). En l'absence de pouls : placez le talon d'une main au centre du sternum (2 doigts au-dessus du bas), l'autre main par-dessus, bras tendus.",
+                    "Alternez 15 à 30 compressions thoraciques (enfoncement de 3 à 5 cm, rythme 80-100/min) avec 2 insufflations jusqu'à l'arrivée des secours.",
+                    "En cas d'étouffement (méthode de Heimlich) : placez-vous derrière la victime, poing fermé juste au-dessus du nombril, et tirez brusquement vers l'intérieur et vers le haut."
+                ],
+                danger: "Ne pratiquez jamais de compressions thoraciques sur une personne dont le cœur bat."
+            },
+            {
+                id: "secours-etat-de-choc",
+                title: "Traiter l'état de choc traumatique",
+                category: "Urgence Vitale",
+                tags: "choc malaise evanouissement paleur froid traumatisme accident",
+                source: "Manuel-de-la-campeuse.pdf (p. 38) & Manuel 1953 (p. 6)",
+                summary: "Peau pâle et moite, pouls rapide, confusion : allongez la victime et surélevez ses jambes de 30 cm.",
+                steps: [
+                    "Allongez immédiatement la victime à plat sur le dos dans un endroit calme et abrité.",
+                    "Surélevez ses pieds de 25 à 30 cm (uniquement s'il n'y a ni fracture des jambes, ni traumatisme crânien ou vertébral).",
+                    "Isolez la victime du sol froid avec des couvertures ou vêtements, et couvrez-la pour maintenir sa température corporelle sans la surchauffer.",
+                    "Desserrez les vêtements serrés au cou, à la poitrine et à la taille.",
+                    "Si la victime vomit ou est inconsciente mais respire, placez-la en position latérale de sécurité (sur le côté)."
+                ],
+                danger: "Ne donnez rien à boire ni à manger à une personne inconsciente, somnolente ou suspectée de lésion interne."
+            },
+            {
+                id: "secours-fractures-brulures",
+                title: "Immobiliser une fracture & Soigner les brûlures",
+                category: "Urgence Vitale",
+                tags: "fracture os casse attelle echarpe brulure cloque ampoule",
+                source: "Manuel-de-la-campeuse.pdf (p. 39-44) & Manuel 1953 (p. 6)",
+                summary: "Ne déplacez jamais un blessé fracturé avant d'avoir posé une attelle rembourrée immobilisant les articulations au-dessus et en dessous.",
+                steps: [
+                    "Fracture : ne tentez jamais de remettre l'os en place. Coupez les vêtements si une plaie saigne et posez un pansement stérile.",
+                    "Pose d'attelle : utilisez deux supports rigides (planches, bâtons, journaux roulés) matelassés de tissu doux, dépassant les articulations adjacentes, et liez-les sans couper la circulation.",
+                    "Clavicule ou bras : placez l'avant-bras en écharpe triangulaire (main 8 cm plus haute que le coude) et fixez le bras contre le torse.",
+                    "Brûlure 1er et 2e degré : refroidissez à l'eau fraîche (pas glacée) pendant 10-15 min, puis appliquez un pansement humide propre non serré.",
+                    "Brûlure 3e degré (peau carbonisée) : ne retirez pas les vêtements collés, enveloppez dans un drap propre sec et évacuez d'urgence."
+                ],
+                danger: "Ne percez JAMAIS les cloques de brûlure (risque d'infection grave). N'appliquez ni beurre, ni huile, ni pommade sur une brûlure récente."
+            },
+            {
+                id: "froid-hypothermie-gelures",
+                title: "Hypothermie & Gelures : Réchauffement d'urgence",
+                category: "Froid & Santé",
+                tags: "froid hypothermie gelure neige glace trembler engourdi",
+                source: "Manuel-de-la-campeuse.pdf (p. 39-40) & Manuel 1953 (p. 7, 39)",
+                summary: "Ne frottez jamais une gelure et ne mettez pas la victime devant un feu vif. Réchauffez progressivement par contact corporel ou eau tiède.",
+                steps: [
+                    "Signes d'hypothermie : frissons intenses, maladresse, confusion mentale, puis arrêt brutal des frissons (danger de mort imminent).",
+                    "Mettez la victime à l'abri du vent et de l'humidité, retirez tous ses vêtements mouillés et isolez-la du sol froid.",
+                    "En cas d'hypothermie sévère : glissez la victime dans un sac de couchage sec avec un sauveteur en sous-vêtements pour un transfert de chaleur peau contre peau.",
+                    "Traitement des gelures (peau blanche/grisâtre insensible) : réchauffez les mains sous les aisselles, le visage avec des mains chaudes, ou immergez dans de l'eau tiède (37-39°C).",
+                    "Surélevez les pieds gelés décongelés et ne marchez plus dessus."
+                ],
+                danger: "INTERDIT de frotter avec de la neige, d'approcher d'un feu ou d'utiliser de l'eau brûlante. Ne donnez jamais d'alcool."
+            },
+            {
+                id: "froid-vetements-couches",
+                title: "Protection contre le froid extrême & Cécité des neiges",
+                category: "Froid & Santé",
+                tags: "froid vetement couche transpiration neige soleil yeux lunettes",
+                source: "Comment-Survivre-France-1953.pdf (p. 34-40)",
+                summary: "L'isolement vient de l'air emprisonné entre plusieurs couches amples. Évitez à tout prix de transpirer.",
+                steps: [
+                    "Superposez plusieurs couches de vêtements amples et secs plutôt qu'un seul vêtement épais et serré (qui coupe la circulation).",
+                    "Dès que vous fournissez un effort physique, ouvrez le col et les poignets ou retirez une couche pour ne pas transpirer.",
+                    "Protégez vos yeux de la réverbération (même par temps couvert) : découpez deux fentes étroites dans un morceau d'écorce, de carton ou de tissu et noircissez le dessous des yeux avec de la suie."
+                ],
+                danger: "Ne touchez jamais du métal glacé à mains nues (la peau gèle instantanément dessus)."
+            },
+            {
+                id: "feu-sans-allumettes",
+                title: "Allumer un feu sans allumettes (Silex, Archet, Loupe, Batterie)",
+                category: "Feu & Abri",
+                tags: "feu allumer etincelle silex archet friction loupe batterie amadou",
+                source: "Comment-Survivre-France-1953.pdf (p. 27-29) & Manuel Campeuse (p. 34)",
+                summary: "Préparez toujours un nid d'amadou ultra-sec (charpie, écorce effilochée, duvet) et trois tailles de bois avant de produire la moindre étincelle.",
+                steps: [
+                    "Préparation : assemblez un nid d'amadou sec (coton effiloché, écorce de bouleau raclée, nid d'oiseau sec) et du petit bois fin comme des allumettes.",
+                    "Méthode 1 — Silex / Pierre dure et acier : frappez la pierre tenue juste au-dessus de l'amadou avec le dos d'une lame de couteau d'un coup sec vers le bas.",
+                    "Méthode 2 — Lentille optique : concentrez les rayons du soleil à travers une loupe, un objectif photo ou une jumelle sur un point fixe de l'amadou jusqu'à incandescence.",
+                    "Méthode 3 — Étincelle électrique (véhicule/épave) : frottez brièvement deux fils reliés aux bornes d'une batterie au-dessus d'un chiffon imbibé de quelques gouttes d'essence.",
+                    "Méthode 4 — Drille à archet : faites tourner rapidement une tige de bois sec tendre dans une encoche en V sur une planchette de même bois jusqu'à obtenir une braise noire."
+                ],
+                danger: "Ne versez jamais d'essence sur un feu déjà allumé ou couvant (explosion instantanée)."
+            },
+            {
+                id: "abri-urgence-terrain",
+                title: "Construire un abri d'urgence (Forêt, Désert, Neige)",
+                category: "Feu & Abri",
+                tags: "abri tente campement dormir froid pluie soleil neige igloo",
+                source: "Comment-Survivre-France-1953.pdf (p. 19-24) & Manuel Campeuse (p. 71)",
+                summary: "Isolez-vous toujours du sol (qui pompe la chaleur corporelle) et orientez l'ouverture dos au vent dominant.",
+                steps: [
+                    "Choix du site : installez-vous sur une hauteur sèche à l'abri du vent, loin des marécages, des lits de rivières asséchés (crues) et des arbres morts.",
+                    "Isolation du sol : fabriquez un matelas épais (20-30 cm) de branchages de sapin, feuilles sèches, fougères ou herbe sèche avant de vous allonger.",
+                    "Abri forêt/pluie (Tente en A ou appentis) : tendez une corde entre deux arbres, drapez une bâche ou couvrez une armature inclinée de feuilles larges en partant du bas (comme des tuiles).",
+                    "Abri désert (chaleur) : creusez une tranchée dans le sable plus frais et tendez une toile en double épaisseur séparée par un espace d'air de 15 cm au-dessus.",
+                    "Abri neige (hiver) : creusez une grotte dans un banc de neige tassée avec une entrée plus basse que la banquette de couchage et percez un trou d'aération au plafond."
+                ],
+                danger: "Prévoyez toujours une ventilation haute si vous faites un feu ou utilisez un réchaud dans un abri fermé (risque mortel d'intoxication au monoxyde de carbone)."
+            },
+            {
+                id: "cata-seisme",
+                title: "Survivre à un tremblement de terre (Séisme)",
+                category: "Catastrophes",
+                tags: "seisme tremblement de terre secousse immeuble batiment effondrement",
+                source: "Cuisine-De-Survie-Recettes.pdf (p. 16)",
+                summary: "Baissez-vous, abritez-vous sous une table solide ou contre un mur porteur intérieur, et éloignez-vous des fenêtres et de la cuisine.",
+                steps: [
+                    "Restez à l'intérieur tant que la secousse dure (la majorité des blessures surviennent en tentant de sortir sous les chutes de débris).",
+                    "Refugiez-vous immédiatement sous une table robuste ou un bureau solide et tenez-vous à un pied.",
+                    "À défaut de meuble solide, plaquez-vous contre une cloison intérieure porteuse ou dans un couloir, loin des vitres.",
+                    "Évitez impérativement les fenêtres, les miroirs, les cheminées et la cuisine (chute d'objets lourds et fuites de gaz).",
+                    "Après la secousse, coupez le gaz et l'électricité si possible et sortez dans un espace dégagé loin des façades et câbles électriques."
+                ],
+                danger: "N'utilisez jamais les ascenseurs et n'allumez pas de flamme nue (briquet, bougie) après un séisme en raison des fuites de gaz."
+            },
+            {
+                id: "cata-voiture-immergee",
+                title: "S'échapper d'une voiture qui coule dans l'eau",
+                category: "Catastrophes",
+                tags: "voiture eau coule noyer vitre fenetre portiere accident",
+                source: "Cuisine-De-Survie-Recettes.pdf (p. 30)",
+                summary: "N'essayez pas d'ouvrir la portière (bloquée par la pression). Ouvrez ou brisez immédiatement une vitre latérale dès l'impact.",
+                steps: [
+                    "Détachez immédiatement votre ceinture de sécurité (et celle des enfants en commençant par les plus âgés).",
+                    "Actionnez les vitres électriques dès les premières secondes avant que le circuit électrique ne court-circuite.",
+                    "Si la vitre est bloquée : brisez une vitre latérale (jamais le pare-brise feuilleté) en frappant dans un coin avec un objet lourd, la tige métallique d'un appui-tête ou à coups de pied.",
+                    "Sortez immédiatement par la fenêtre ouverte avant que l'habitacle ne se remplisse complètement."
+                ],
+                danger: "Ne perdez pas de précieuses secondes à appeler les secours depuis l'habitacle ou à pousser la portière contre la pression de l'eau."
+            },
+            {
+                id: "cata-ligne-de-tir",
+                title: "Échapper à une ligne de tir & Détecter un colis piégé",
+                category: "Catastrophes",
+                tags: "tir balle fusil courir zigzag colis piege bombe explosion",
+                source: "Cuisine-De-Survie-Recettes.pdf (p. 24, 42)",
+                summary: "Courez en zigzag vers un angle de rue ou un obstacle massif en dur. Ne manipulez jamais un colis présentant des anomalies.",
+                steps: [
+                    "Face à une ligne de tir : ne restez pas figé et ne courez pas en ligne droite. Courez en zigzag rapide pour compliquer la visée.",
+                    "Tournez dès que possible à un angle de rue ou abritez-vous derrière un obstacle massif et dense (mur en béton, bloc moteur de voiture, gros tronc).",
+                    "Détection d'un colis piégé : ne touchez pas et évacuez la zone si vous observez : absence d'adresse d'expéditeur, affranchissement excessif, adresse manuscrite erronée.",
+                    "Autres signes critiques : ficelle excessive, taches de gras sur l'emballage (exsudation d'explosif) ou fils électriques visibles."
+                ],
+                danger: "Ne coupez jamais la ficelle et n'ouvrez pas un colis suspect sous l'eau."
+            },
+            {
+                id: "cata-sables-mouvants-voiture",
+                title: "Sortir des sables mouvants & Démarrer sans clé",
+                category: "Catastrophes",
+                tags: "sables mouvants enfoncer perche demarrer voiture sans cle contact demarreur",
+                source: "Cuisine-De-Survie-Recettes.pdf (p. 10, 12)",
+                summary: "Allongez-vous sur le dos pour répartir votre poids dans les sables mouvants. Pour démarrer un véhicule ancien sans clé, alimentez la bobine et pontez le solénoïde.",
+                steps: [
+                    "Sables mouvants : ne vous débattez pas verticalement. Si vous avez une perche ou une branche solide, placez-la perpendiculairement sous votre dos/bassin.",
+                    "Allongez-vous à plat sur le dos pour flotter à la surface et rampez lentement vers la rive en libérant une jambe après l'autre.",
+                    "Démarrage d'urgence sans clé (moteurs à allumage classique) : reliez par un fil électrique le pôle positif (+) de la batterie au fil positif de la bobine d'allumage.",
+                    "Actionnez le démarreur en faisant contact brièvement entre les deux grosses bornes du solénoïde à l'aide d'un tournevis isolé ou d'une pince."
+                ],
+                danger: "Lors d'un démarrage au tournevis, assurez-vous impérativement que le véhicule est au point mort et frein à main serré."
+            },
+            {
+                id: "orientation-sans-boussole",
+                title: "S'orienter sans boussole (Soleil, Étoiles, Noeuds essentiels)",
+                category: "Orientation",
+                tags: "orientation perdu nord sud etoile polaire soleil ombre noeud chaise",
+                source: "Manuel-de-la-campeuse.pdf (p. 58, 70) & Manuel 1953 (p. 79)",
+                summary: "Si vous êtes perdu : arrêtez-vous, calmez-vous, restez sur place si les secours vous cherchent, ou déterminez le Nord via l'ombre d'un bâton.",
+                steps: [
+                    "Méthode du bâton et de l'ombre (jour) : plantez un bâton vertical d'1 m au soleil, marquez le bout de son ombre (point Ouest), attendez 15 min et marquez le nouveau bout (point Est). La ligne relie Ouest vers Est.",
+                    "Orientation de nuit (Hémisphère Nord) : repérez les deux étoiles du bord avant de la Grande Ourse et prolongez 5 fois leur distance vers l'Étoile Polaire (Nord géographique).",
+                    "Signal universel de détresse : tout signal répété par séries de 3 (3 coups de sifflet, 3 feux en triangle, 3 éclats de miroir) ou grand SOS tracé au sol.",
+                    "Nœud de chaise (sauvetage) : forme une boucle fixe qui ne se resserre jamais autour d'une victime hissée."
+                ],
+                danger: "Ne marchez jamais de nuit en terrain accidenté sans lumière et ne quittez pas un véhicule/épave en zone désertique ou polaire."
+            }
+        ];
+        /* EMBEDDED_CARDS_END */
+        // 2. DICTIONNAIRE DE SYNONYMES & INTENTION (RECHERCHE INSTANTANÉE)
+        // =========================================================================
+        const SYNONYMS = {
+            "faim": ["manger", "nourriture", "aliment", "plante", "baie", "champignon", "cuisiner", "ration", "repas", "affame", "creve"],
+            "manger": ["faim", "nourriture", "aliment", "comestible", "plante", "poison", "recette", "cuire"],
+            "soif": ["eau", "boire", "deshydratation", "purifier", "riviere", "pluie", "javel"],
+            "eau": ["soif", "boire", "purifier", "javel", "bouillir", "filtre", "potable", "riviere", "pluie", "mer"],
+            "sang": ["hemorragie", "saigne", "plaie", "coupure", "blessure", "garrot", "compression", "artere"],
+            "saigne": ["hemorragie", "sang", "plaie", "coupure", "garrot", "compression"],
+            "froid": ["hypothermie", "gelure", "neige", "glace", "geler", "tremble", "abri", "vetement"],
+            "chaud": ["insolation", "chaleur", "soleil", "desert", "coup"],
+            "feu": ["allumer", "flamme", "etincelle", "silex", "archet", "briquet", "allumette", "amadou", "chauffer", "braise"],
+            "abri": ["tente", "dormir", "refuge", "cabane", "bache", "pluie", "campement", "nuit"],
+            "casse": ["fracture", "os", "attelle", "bras", "jambe", "entorse", "foulure"],
+            "fracture": ["casse", "os", "attelle", "echarpe", "immobiliser"],
+            "brule": ["brulure", "cloque", "feu", "incendie", "chaud"],
+            "coeur": ["rcp", "pouls", "arret", "massage", "cardiaque", "respiration"],
+            "etouffe": ["etouffement", "heimlich", "gorge", "avale", "air", "respirer"],
+            "seisme": ["tremblement", "terre", "secousse", "effondrement", "immeuble"],
+            "voiture": ["auto", "vehicule", "coule", "noyer", "vitre", "demarrer", "cle", "contact"],
+            "perdu": ["orientation", "nord", "sud", "boussole", "etoile", "soleil", "signal", "sos", "secours"],
+            "animal": ["requin", "serpent", "puma", "ours", "morsure", "piqure", "tique", "insecte"],
+            "bombe": ["colis", "piege", "explosion", "tir", "balle", "fusil", "guerre"]
+        };
+
+        const STOP_WORDS = new Set(["le", "la", "les", "un", "une", "des", "du", "de", "d", "j", "ai", "je", "tu", "il", "on", "nous", "vous", "est", "sont", "comment", "faire", "quoi", "que", "qui", "dans", "sur", "pour", "avec", "sans", "pas", "plus", "mon", "ma", "mes", "au", "aux", "en", "et", "ou", "si"]);
+
+        // =========================================================================
+        // 3. STOCKAGE LOCAL INDEXEDDB (PERSISTANT HORS-LIGNE)
+        // =========================================================================
+        const DB_NAME = "SurvieOS_LocalDB";
+        const DB_VERSION = 2;
+        const STORE_CARDS = "cards";
+        const STORE_SOURCES = "sources";
+        let db = null;
+        let allCards = [];
+        let activeCategory = "Tout";
+        let currentQuery = "";
+
+        function initDatabase() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+                request.onupgradeneeded = (e) => {
+                    const database = e.target.result;
+                    if (!database.objectStoreNames.contains(STORE_CARDS)) {
+                        database.createObjectStore(STORE_CARDS, { keyPath: "id" });
+                    }
+                    if (!database.objectStoreNames.contains(STORE_SOURCES)) {
+                        database.createObjectStore(STORE_SOURCES, { keyPath: "id" });
+                    }
+                };
+                request.onsuccess = (e) => {
+                    db = e.target.result;
+                    resolve(db);
+                };
+                request.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        // =========================================================================
+        // 6. PIPELINE D'INGESTION PDF 100 % AUTOMATISÉ (IA EN LIGNE + FALLBACK LOCAL)
+        // =========================================================================
+        pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+        async function synthesizeBatchWithGemini(fileName, startPage, endPage, batchText) {
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            const systemInstruction = `Tu es un expert en survie extrême. Analyse cet extrait du manuel "${fileName}" (pages ${startPage} à ${endPage}) et transforme-le en fiches réflexes pratiques, directes et actionnables en situation d'urgence. Ignore les tables des matières, préfaces ou blabla inutile. Si l'extrait ne contient aucune information utile (ex: page blanche, couverture), renvoie un tableau vide [].`;
+
+            const payload = {
+                contents: [{
+                    parts: [{
+                        text: `Extrait du manuel (${fileName}, pages ${startPage}-${endPage}) :\n\n${batchText.slice(0, 18000)}`
+                    }]
+                }],
+                systemInstruction: {
+                    parts: [{ text: systemInstruction }]
+                },
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                title: { type: "STRING" },
+                                category: {
+                                    type: "STRING",
+                                    enum: ["Urgence Vitale", "Eau & Faim", "Feu & Abri", "Catastrophes", "Froid & Santé", "Orientation"]
+                                },
+                                tags: { type: "STRING" },
+                                pageRef: { type: "STRING" },
+                                summary: { type: "STRING" },
+                                steps: {
+                                    type: "ARRAY",
+                                    items: { type: "STRING" }
+                                },
+                                danger: { type: "STRING" }
+                            },
+                            required: ["title", "category", "tags", "summary", "steps"]
+                        }
+                    }
+                }
+            };
+
+            const delays = [1000, 2000, 4000];
+            for (let attempt = 0; attempt <= delays.length; attempt++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    const data = await response.json();
+                    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (!rawText) return [];
+                    const parsed = JSON.parse(rawText);
+                    return Array.isArray(parsed) ? parsed : [];
+                } catch (err) {
+                    if (attempt === delays.length) return null;
+                    await new Promise(res => setTimeout(res, delays[attempt]));
+                }
+            }
+            return null;
+        }
+
+        function createOfflineCardsFromPages(fileName, sourceId, pagesData) {
+            const cleanName = fileName.replace(/\.pdf$/i, "");
+            const cards = [];
+
+            pagesData.forEach(pObj => {
+                if (pObj.text.length < 70) return;
+                const sentences = pObj.text.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 15);
+                const firstTitle = (sentences[0] || pObj.text).slice(0, 75).replace(/[:;,-]+$/, "").trim();
+                const summary = sentences.slice(0, 2).join(" ").slice(0, 240);
+
+                const steps = [];
+                for (let i = 0; i < sentences.length; i += 2) {
+                    const chunk = sentences.slice(i, i + 2).join(" ").trim();
+                    if (chunk) steps.push(chunk);
+                }
+
+                cards.push({
+                    id: `${sourceId}-p${pObj.page}`,
+                    sourceId: sourceId,
+                    title: `${cleanName} (p. ${pObj.page}) — ${firstTitle}`,
+                    category: "Manuels PDF",
+                    tags: normalizeText(`${cleanName} ${pObj.text.slice(0, 400)}`),
+                    source: `${fileName} — Page ${pObj.page}`,
+                    summary: summary || pObj.text.slice(0, 200),
+                    steps: steps.length > 0 ? steps.slice(0, 8) : [pObj.text],
+                    danger: ""
+                });
+            });
+
+            return cards;
+        }
+
+        async function processPdfFiles(files) {
+            if (!files || files.length === 0) return;
+
+            const progressBox = document.getElementById("pdf-progress");
+            const progressTitle = document.getElementById("pdf-progress-title");
+            const progressPercent = document.getElementById("pdf-progress-percent");
+            const progressBar = document.getElementById("pdf-progress-bar");
+            const progressText = document.getElementById("pdf-progress-text");
+
+            progressBox.classList.remove("hidden");
+            let totalCreatedCards = 0;
+
+            for (let fIdx = 0; fIdx < files.length; fIdx++) {
+                const file = files[fIdx];
+                if (!file.name.toLowerCase().endsWith(".pdf")) continue;
+
+                try {
+                    progressTitle.innerText = `Lecture (${fIdx + 1}/${files.length}) : ${file.name}`;
+                    progressPercent.innerText = "5%";
+                    progressBar.style.width = "5%";
+                    progressText.innerText = "Extraction du texte des pages...";
+
+                    const buffer = await file.arrayBuffer();
+                    const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+                    const cleanSlug = file.name.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 24);
+                    const sourceId = `pdf-${cleanSlug}-${pdf.numPages}p`;
+                    const pagesData = [];
+
+                    for (let p = 1; p <= pdf.numPages; p++) {
+                        const page = await pdf.getPage(p);
+                        const content = await page.getTextContent();
+                        const text = content.items.map(it => it.str).join(" ").replace(/\s+/g, " ").trim();
+                        if (text.length > 40) {
+                            pagesData.push({ page: p, text });
+                        }
+                        const extractPct = Math.round((p / pdf.numPages) * 35);
+                        progressPercent.innerText = `${extractPct}%`;
+                        progressBar.style.width = `${extractPct}%`;
+                    }
+
+                    if (pagesData.length === 0) {
+                        showToast(`⚠️ ${file.name} semble être une image scannée sans texte.`);
+                        continue;
+                    }
+
+                    let finalCards = [];
+                    const cleanBookName = file.name.replace(/\.pdf$/i, "");
+
+                    if (navigator.onLine) {
+                        progressTitle.innerText = `Synthèse IA : ${cleanBookName}`;
+                        const BATCH_SIZE = 5;
+                        const totalBatches = Math.ceil(pagesData.length / BATCH_SIZE);
+
+                        for (let b = 0; b < totalBatches; b++) {
+                            const slice = pagesData.slice(b * BATCH_SIZE, (b + 1) * BATCH_SIZE);
+                            const startP = slice[0].page;
+                            const endP = slice[slice.length - 1].page;
+                            const combinedText = slice.map(s => `[Page ${s.page}] ${s.text}`).join("\n\n");
+
+                            const pct = 35 + Math.round(((b + 1) / totalBatches) * 60);
+                            progressPercent.innerText = `${pct}%`;
+                            progressBar.style.width = `${pct}%`;
+                            progressText.innerText = `Création des fiches réflexes (pages ${startP} à ${endP})...`;
+
+                            const aiCards = await synthesizeBatchWithGemini(file.name, startP, endP, combinedText);
+
+                            if (aiCards && Array.isArray(aiCards)) {
+                                aiCards.forEach((c, idx) => {
+                                    if (!c.title || !c.summary) return;
+                                    finalCards.push({
+                                        id: `${sourceId}-b${b}-${idx}`,
+                                        sourceId: sourceId,
+                                        title: c.title,
+                                        category: c.category || "Manuels PDF",
+                                        tags: normalizeText(`${c.title} ${c.tags || ""} ${cleanBookName}`),
+                                        source: `${file.name} (${c.pageRef || `p. ${startP}-${endP}`})`,
+                                        summary: c.summary,
+                                        steps: Array.isArray(c.steps) && c.steps.length > 0 ? c.steps : [c.summary],
+                                        danger: c.danger || ""
+                                    });
+                                });
+                            } else {
+                                const fallbackSlice = createOfflineCardsFromPages(file.name, sourceId, slice);
+                                finalCards.push(...fallbackSlice);
+                            }
+                        }
+                    } else {
+                        progressTitle.innerText = `Indexation Hors-Ligne : ${cleanBookName}`;
+                        progressText.innerText = "Découpage automatique des pages en fiches locales...";
+                        finalCards = createOfflineCardsFromPages(file.name, sourceId, pagesData);
+                    }
+
+                    if (finalCards.length > 0) {
+                        await saveCardsBatch(finalCards);
+                        await saveSourceRecord({
+                            id: sourceId,
+                            name: file.name,
+                            pages: pdf.numPages,
+                            cardsCount: finalCards.length,
+                            date: new Date().toLocaleDateString("fr-FR")
+                        });
+                        totalCreatedCards += finalCards.length;
+                    }
+
+                    progressPercent.innerText = "100%";
+                    progressBar.style.width = "100%";
+                } catch (e) {
+                    showToast(`Erreur lors du traitement de ${file.name}`);
+                }
+            }
+
+            setTimeout(() => {
+                progressBox.classList.add("hidden");
+                progressBar.style.width = "0%";
+            }, 800);
+
+            await loadAllCards();
+            renderCategories();
+            executeSearch();
+            renderSourcesList();
+
+            if (totalCreatedCards > 0) {
+                showToast(`✅ ${totalCreatedCards} fiches réflexes générées et sauvegardées !`);
+                switchTab("search");
+            }
+        }
+
+        async function handlePdfUpload(event) {
+            const files = Array.from(event.target.files || []);
+            event.target.value = "";
+            await processPdfFiles(files);
+        }
+
+        function setupPdfDropZone() {
+            const dropZone = document.getElementById("pdf-drop-zone");
+            if (!dropZone) return;
+
+            ["dragenter", "dragover"].forEach(evtName => {
+                dropZone.addEventListener(evtName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropZone.classList.add("border-tactical-amber", "bg-zinc-900");
+                });
+            });
+
+            ["dragleave", "drop"].forEach(evtName => {
+                dropZone.addEventListener(evtName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropZone.classList.remove("border-tactical-amber", "bg-zinc-900");
+                });
+            });
+
+            dropZone.addEventListener("drop", async (e) => {
+                const files = Array.from(e.dataTransfer?.files || []);
+                await processPdfFiles(files);
+            });
+        }
+
+        async function loadAllCards() {
+            if (!db) await initDatabase();
+            return new Promise((resolve) => {
+                const tx = db.transaction([STORE_CARDS], "readonly");
+                const store = tx.objectStore(STORE_CARDS);
+                const req = store.getAll();
+                req.onsuccess = async () => {
+                    const customCards = req.result || [];
+                    const map = new Map();
+                    PRECOMPILED_CARDS.forEach(c => map.set(c.id, c));
+                    customCards.forEach(c => map.set(c.id, c));
+                    cloudCardsMap.forEach(c => map.set(c.id, c));
+                    allCards = Array.from(map.values());
+                    updateOfflineBadge();
+                    resolve(allCards);
+                };
+                req.onerror = () => {
+                    allCards = [...PRECOMPILED_CARDS];
+                    updateOfflineBadge();
+                    resolve(allCards);
+                };
+            });
+        }
+
+        async function saveCardsBatchLocal(cardsArray) {
+            if (!db) await initDatabase();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction([STORE_CARDS], "readwrite");
+                const store = tx.objectStore(STORE_CARDS);
+                cardsArray.forEach(card => store.put(card));
+                tx.oncomplete = () => resolve();
+                tx.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        async function saveCardsBatch(cardsArray) {
+            await saveCardsBatchLocal(cardsArray);
+            await pushCardsToCloud(cardsArray);
+        }
+
+        async function saveSourceRecordLocal(sourceObj) {
+            if (!db) await initDatabase();
+            return new Promise((resolve) => {
+                const tx = db.transaction([STORE_SOURCES], "readwrite");
+                tx.objectStore(STORE_SOURCES).put(sourceObj);
+                tx.oncomplete = () => resolve();
+            });
+        }
+
+        async function saveSourceRecord(sourceObj) {
+            await saveSourceRecordLocal(sourceObj);
+            await pushSourceToCloud(sourceObj);
+        }
+
+        async function getSourcesList() {
+            if (!db) await initDatabase();
+            return new Promise((resolve) => {
+                const tx = db.transaction([STORE_SOURCES], "readonly");
+                const req = tx.objectStore(STORE_SOURCES).getAll();
+                req.onsuccess = () => {
+                    const map = new Map();
+                    (req.result || []).forEach(s => map.set(s.id, s));
+                    cloudSourcesMap.forEach(s => map.set(s.id, s));
+                    resolve(Array.from(map.values()));
+                };
+                req.onerror = () => resolve(Array.from(cloudSourcesMap.values()));
+            });
+        }
+
+        function requestDeleteSource(sourceId, sourceName) {
+            const modal = document.getElementById("confirm-delete-modal");
+            document.getElementById("confirm-delete-text").innerText = `Voulez-vous supprimer « ${sourceName} » et toutes ses fiches associées (en local et en ligne) ?`;
+            const btnYes = document.getElementById("btn-confirm-delete-yes");
+            btnYes.onclick = async () => {
+                closeConfirmDelete();
+                await deleteSourceAndCards(sourceId, sourceName);
+            };
+            modal.classList.remove("hidden");
+        }
+
+        function closeConfirmDelete() {
+            document.getElementById("confirm-delete-modal").classList.add("hidden");
+        }
+
+        async function deleteSourceAndCards(sourceId, sourceName) {
+            if (!db) await initDatabase();
+            const toDelete = allCards.filter(c => c.sourceId === sourceId).map(c => c.id);
+            const tx = db.transaction([STORE_CARDS, STORE_SOURCES], "readwrite");
+            const cardStore = tx.objectStore(STORE_CARDS);
+            toDelete.forEach(id => cardStore.delete(id));
+            tx.objectStore(STORE_SOURCES).delete(sourceId);
+            tx.oncomplete = async () => {
+                cloudSourcesMap.delete(sourceId);
+                toDelete.forEach(id => cloudCardsMap.delete(id));
+                await removeSourceFromCloud(sourceId, toDelete);
+                await loadAllCards();
+                renderCategories();
+                executeSearch();
+                renderSourcesList();
+                showToast(`Manuel "${sourceName}" supprimé`);
+            };
+        }
+
+        function updateOfflineBadge() {
+            const badge = document.getElementById("offline-db-badge");
+            badge.innerText = `✓ PRÊT HORS-LIGNE (${allCards.length} fiches)`;
+            const exportBadge = document.getElementById("export-count-badge");
+            if (exportBadge) exportBadge.innerText = allCards.length;
+        }
+
+        // =========================================================================
+        // 4. MOTEUR DE RECHERCHE INSTANTANÉ SÉMANTIQUE (< 0.1s)
+        // =========================================================================
+        function normalizeText(str) {
+            return (str || "")
+                .toLowerCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .replace(/[^a-z0-9\s]/g, " ")
+                .trim();
+        }
+
+        function expandQueryTokens(rawQuery) {
+            const norm = normalizeText(rawQuery);
+            const baseTokens = norm.split(/\s+/).filter(w => w.length >= 2 && !STOP_WORDS.has(w));
+            const expanded = new Set(baseTokens);
+
+            baseTokens.forEach(token => {
+                if (SYNONYMS[token]) {
+                    SYNONYMS[token].forEach(syn => expanded.add(syn));
+                }
+                Object.keys(SYNONYMS).forEach(key => {
+                    if (token.startsWith(key) || key.startsWith(token)) {
+                        expanded.add(key);
+                        SYNONYMS[key].forEach(syn => expanded.add(syn));
+                    }
+                });
+            });
+
+            return { baseTokens, allTokens: Array.from(expanded) };
+        }
+
+        function scoreCard(card, baseTokens, allTokens) {
+            if (baseTokens.length === 0) return 1;
+
+            const titleNorm = normalizeText(card.title);
+            const tagsNorm = normalizeText(card.tags || "");
+            const summaryNorm = normalizeText(card.summary);
+            const stepsNorm = normalizeText((card.steps || []).join(" "));
+            const dangerNorm = normalizeText(card.danger || "");
+
+            let score = 0;
+
+            baseTokens.forEach(tok => {
+                if (titleNorm.includes(tok)) score += 25;
+                if (tagsNorm.includes(tok)) score += 18;
+                if (summaryNorm.includes(tok)) score += 12;
+                if (stepsNorm.includes(tok)) score += 6;
+                if (dangerNorm.includes(tok)) score += 5;
+            });
+
+            allTokens.forEach(tok => {
+                if (!baseTokens.includes(tok)) {
+                    if (titleNorm.includes(tok)) score += 10;
+                    if (tagsNorm.includes(tok)) score += 8;
+                    if (summaryNorm.includes(tok)) score += 5;
+                    if (stepsNorm.includes(tok)) score += 2;
+                }
+            });
+
+            return score;
+        }
+
+        function highlightMatches(text, tokens) {
+            if (!tokens || tokens.length === 0) return text;
+            let result = text;
+            const safeTokens = tokens.filter(t => t.length >= 3).slice(0, 6);
+            safeTokens.forEach(tok => {
+                const regex = new RegExp(`(${tok}[a-zàâäéèêëîïôöùûüç]*)`, "gi");
+                result = result.replace(regex, "<mark>$1</mark>");
+            });
+            return result;
+        }
+
+        function handleSearchInput(val) {
+            currentQuery = val;
+            const clearBtn = document.getElementById("btn-clear-search");
+            const quickTriggers = document.getElementById("quick-triggers");
+
+            if (val.trim().length > 0) {
+                clearBtn.classList.remove("hidden");
+                quickTriggers.classList.add("hidden");
+            } else {
+                clearBtn.classList.add("hidden");
+                quickTriggers.classList.remove("hidden");
+            }
+            executeSearch();
+        }
+
+        function clearSearch() {
+            const input = document.getElementById("instant-search");
+            input.value = "";
+            handleSearchInput("");
+            input.focus();
+        }
+
+        function quickQuery(q) {
+            const input = document.getElementById("instant-search");
+            input.value = q;
+            activeCategory = "Tout";
+            renderCategories();
+            handleSearchInput(q);
+        }
+
+        function executeSearch() {
+            const t0 = performance.now();
+            const { baseTokens, allTokens } = expandQueryTokens(currentQuery);
+
+            let filtered = allCards.filter(card => {
+                if (activeCategory === "Tout") return true;
+                return card.category === activeCategory;
+            });
+
+            if (baseTokens.length > 0) {
+                filtered = filtered
+                    .map(card => ({ card, score: scoreCard(card, baseTokens, allTokens) }))
+                    .filter(item => item.score > 0)
+                    .sort((a, b) => b.score - a.score)
+                    .map(item => item.card);
+            }
+
+            const elapsed = ((performance.now() - t0) / 1000).toFixed(3);
+            document.getElementById("search-speed").innerText = `${elapsed}s • ${filtered.length} résultat(s)`;
+            document.getElementById("results-count").innerText = baseTokens.length > 0 
+                ? `Résultats pour « ${currentQuery} »` 
+                : `Fiches réflexes (${activeCategory})`;
+
+            renderCardsList(filtered, baseTokens);
+        }
+
+        // =========================================================================
+        // 5. RENDU UI (CATÉGORIES, CARTES, DÉTAIL PLEIN ÉCRAN)
+        // =========================================================================
+        function renderCategories() {
+            const categories = ["Tout", "Urgence Vitale", "Eau & Faim", "Feu & Abri", "Catastrophes", "Froid & Santé", "Orientation"];
+            allCards.forEach(c => {
+                if (c.category && !categories.includes(c.category)) categories.push(c.category);
+            });
+
+            const container = document.getElementById("category-pills");
+            container.innerHTML = "";
+            categories.forEach(cat => {
+                const isActive = cat === activeCategory;
+                const btn = document.createElement("button");
+                btn.className = isActive
+                    ? "px-3.5 py-1.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-tactical-amber text-black shrink-0 shadow"
+                    : "px-3.5 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider bg-tactical-black text-gray-300 border border-white/10 hover:border-white/30 shrink-0";
+                btn.innerText = cat;
+                btn.onclick = () => {
+                    activeCategory = cat;
+                    renderCategories();
+                    executeSearch();
+                };
+                container.appendChild(btn);
+            });
+        }
+
+        function getCategoryStyle(category) {
+            switch (category) {
+                case "Urgence Vitale": return { border: "border-l-danger-red", badge: "text-red-400 bg-red-950/60 border-red-500/30" };
+                case "Eau & Faim": return { border: "border-l-cyan-500", badge: "text-cyan-300 bg-cyan-950/60 border-cyan-500/30" };
+                case "Feu & Abri": return { border: "border-l-orange-500", badge: "text-orange-300 bg-orange-950/60 border-orange-500/30" };
+                case "Catastrophes": return { border: "border-l-amber-500", badge: "text-amber-300 bg-amber-950/60 border-amber-500/30" };
+                case "Froid & Santé": return { border: "border-l-blue-400", badge: "text-blue-300 bg-blue-950/60 border-blue-500/30" };
+                case "Orientation": return { border: "border-l-emerald-500", badge: "text-emerald-300 bg-emerald-950/60 border-emerald-500/30" };
+                default: return { border: "border-l-tactical-olive-bright", badge: "text-lime-300 bg-lime-950/60 border-lime-500/30" };
+            }
+        }
+
+        function renderCardsList(cards, highlightTokens = []) {
+            const list = document.getElementById("cards-list");
+            list.innerHTML = "";
+
+            if (cards.length === 0) {
+                list.innerHTML = `
+                    <div class="bg-tactical-gray border border-white/10 rounded-2xl p-6 text-center space-y-2">
+                        <div class="text-3xl">❓</div>
+                        <p class="text-sm font-bold text-gray-300">Aucune fiche directe trouvée pour « ${currentQuery} ».</p>
+                        <p class="text-xs text-gray-400">Essayez un mot plus simple (ex: <em>eau, faim, feu, sang, froid, voiture, abri</em>) ou enrichissez la base avec vos PDF.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            // Limiter le rendu visuel initial à 100 cartes max pour la fluidité mobile (la recherche fouille dans les 1680+)
+            const displayCards = cards.slice(0, 100);
+            displayCards.forEach(card => {
+                const style = getCategoryStyle(card.category);
+                const el = document.createElement("div");
+                el.className = `bg-tactical-gray hover:bg-zinc-800/90 border border-white/10 border-l-4 ${style.border} rounded-2xl p-4 cursor-pointer transition active:scale-[0.99] shadow-md`;
+                el.onclick = () => openCardDetail(card.id);
+
+                const titleHtml = highlightMatches(card.title, highlightTokens);
+                const summaryHtml = highlightMatches(card.summary, highlightTokens);
+
+                el.innerHTML = `
+                    <div class="flex justify-between items-start gap-2 mb-1.5">
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded border ${style.badge}">
+                            ${card.category}
+                        </span>
+                        <span class="text-[11px] text-gray-500 truncate max-w-[55%]">${card.source || "Base locale"}</span>
+                    </div>
+                    <h3 class="font-display text-lg text-white uppercase font-bold tracking-wide leading-snug mb-1.5">
+                        ${titleHtml}
+                    </h3>
+                    <p class="text-xs text-gray-300 line-clamp-2 leading-relaxed">
+                        ${summaryHtml}
+                    </p>
+                `;
+                list.appendChild(el);
+            });
+
+            if (cards.length > 100) {
+                const moreNotice = document.createElement("div");
+                moreNotice.className = "text-center text-[11px] text-gray-400 py-2 font-semibold";
+                moreNotice.innerText = `Affichage des 100 premières fiches sur ${cards.length}. Tapez un mot-clé ci-dessus pour filtrer instantanément.`;
+                list.appendChild(moreNotice);
+            }
+        }
+
+        function openCardDetail(cardId) {
+            const card = allCards.find(c => c.id === cardId);
+            if (!card) return;
+
+            document.getElementById("detail-category-badge").innerText = card.category;
+            document.getElementById("detail-title").innerText = card.title;
+            document.getElementById("detail-source").querySelector("span").innerText = card.source || "Manuel de survie local";
+            document.getElementById("detail-summary").innerText = card.summary;
+
+            const stepsEl = document.getElementById("detail-steps");
+            stepsEl.innerHTML = "";
+            (card.steps || []).forEach((step, idx) => {
+                const li = document.createElement("li");
+                li.className = "bg-tactical-gray border border-white/10 p-3.5 rounded-xl flex items-start gap-3 text-sm sm:text-base text-gray-100 leading-relaxed";
+                li.innerHTML = `
+                    <span class="w-6 h-6 rounded-full bg-tactical-olive text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">${idx + 1}</span>
+                    <div>${step}</div>
+                `;
+                stepsEl.appendChild(li);
+            });
+
+            const dangerBox = document.getElementById("detail-danger-box");
+            if (card.danger && card.danger.trim().length > 0) {
+                dangerBox.classList.remove("hidden");
+                document.getElementById("detail-danger").innerText = card.danger;
+            } else {
+                dangerBox.classList.add("hidden");
+            }
+
+            const modal = document.getElementById("card-detail-modal");
+            modal.classList.remove("hidden");
+            document.getElementById("detail-scroll-area").scrollTop = 0;
+        }
+
+        function closeCardDetail() {
+            document.getElementById("card-detail-modal").classList.add("hidden");
+        }
+
+        // =========================================================================
+        // 7. NAVIGATION, INSTALLATION MOBILE & PWA HORS-LIGNE
+        // =========================================================================
+        function switchTab(tabName) {
+            const secSearch = document.getElementById("sec-search");
+            const secEnrich = document.getElementById("sec-enrich");
+            const tabSearch = document.getElementById("tab-search");
+            const tabEnrich = document.getElementById("tab-enrich");
+
+            if (tabName === "search") {
+                secSearch.classList.remove("hidden", "opacity-0", "pointer-events-none");
+                secEnrich.classList.add("hidden");
+                tabSearch.className = "flex-1 py-2.5 flex items-center justify-center gap-2 text-tactical-amber border-b-2 border-tactical-amber bg-tactical-black/40 transition";
+                tabEnrich.className = "flex-1 py-2.5 flex items-center justify-center gap-2 text-gray-400 hover:text-gray-200 border-b-2 border-transparent transition";
+            } else {
+                secEnrich.classList.remove("hidden", "opacity-0", "pointer-events-none");
+                secSearch.classList.add("hidden");
+                tabEnrich.className = "flex-1 py-2.5 flex items-center justify-center gap-2 text-tactical-amber border-b-2 border-tactical-amber bg-tactical-black/40 transition";
+                tabSearch.className = "flex-1 py-2.5 flex items-center justify-center gap-2 text-gray-400 hover:text-gray-200 border-b-2 border-transparent transition";
+                renderSourcesList();
+            }
+        }
+
+        function updateNetworkBadge() {
+            const dot = document.getElementById("network-dot");
+            const text = document.getElementById("network-text");
+            if (navigator.onLine) {
+                dot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
+                text.innerText = cloudUser ? "Partagé Live" : "En ligne";
+                text.className = "text-emerald-300";
+            } else {
+                dot.className = "w-2 h-2 rounded-full bg-amber-500";
+                text.innerText = "Hors-Ligne";
+                text.className = "text-amber-300";
+            }
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById("toast");
+            toast.innerText = msg;
+            toast.classList.remove("hidden");
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toast.classList.add("hidden");
+            }, 3500);
+        }
+
+        function openInstallModal() {
+            const exportBadge = document.getElementById("export-count-badge");
+            if (exportBadge) exportBadge.innerText = allCards.length;
+            document.getElementById("install-modal").classList.remove("hidden");
+        }
+
+        function closeInstallModal() {
+            document.getElementById("install-modal").classList.add("hidden");
+        }
+
+        async function forceHardRefresh() {
+            showToast("Mise à jour de l'application...");
+            try {
+                if ("serviceWorker" in navigator) {
+                    const regs = await navigator.serviceWorker.getRegistrations();
+                    for (const reg of regs) await reg.unregister();
+                }
+                if ("caches" in window) {
+                    const keys = await caches.keys();
+                    for (const key of keys) await caches.delete(key);
+                }
+            } catch (e) {}
+            setTimeout(() => {
+                window.location.reload(true);
+            }, 400);
+        }
+
+        async function downloadStandaloneHtml() {
+            let cleanTemplate = "";
+            try {
+                const res = await fetch(window.location.href);
+                cleanTemplate = await res.text();
+            } catch (e) {
+                cleanTemplate = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+            }
+
+            const serializedCards = JSON.stringify(allCards).replace(/<\/script>/gi, "<\\/script>");
+            const blockRegex = /\/\* EMBEDDED_CARDS_START \*\/[\s\S]*?\/\* EMBEDDED_CARDS_END \*\//;
+            
+            if (blockRegex.test(cleanTemplate)) {
+                cleanTemplate = cleanTemplate.replace(
+                    blockRegex,
+                    `/* EMBEDDED_CARDS_START */\n        const PRECOMPILED_CARDS = ${serializedCards};\n        /* EMBEDDED_CARDS_END */`
+                );
+            } else {
+                cleanTemplate = cleanTemplate.replace(
+                    /const PRECOMPILED_CARDS = \[[\s\S]*?\];/,
+                    `const PRECOMPILED_CARDS = ${serializedCards};`
+                );
+            }
+
+            const activeFb = getActiveFirebaseConfig();
+            const fbRegex = /\/\* EMBEDDED_FIREBASE_START \*\/[\s\S]*?\/\* EMBEDDED_FIREBASE_END \*\//;
+            if (fbRegex.test(cleanTemplate)) {
+                cleanTemplate = cleanTemplate.replace(
+                    fbRegex,
+                    `/* EMBEDDED_FIREBASE_START */\n        const EMBEDDED_FIREBASE_CONFIG = ${JSON.stringify(activeFb)};\n        /* EMBEDDED_FIREBASE_END */`
+                );
+            }
+
+            const blob = new Blob([cleanTemplate], { type: "text/html;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "index.html";
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast(`✅ index.html généré avec ${allCards.length} fiches intégrées !`);
+        }
+
+        async function renderSourcesList() {
+            const container = document.getElementById("sources-list");
+            if (!container) return;
+            const sources = await getSourcesList();
+
+            let html = `
+                <div class="bg-tactical-gray border border-tactical-olive/40 p-3 rounded-xl flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <span class="text-lg">🛡️</span>
+                        <div>
+                            <div class="text-xs font-bold text-white">Noyau Intégré dans l'Application</div>
+                            <div class="text-[11px] text-gray-400">${PRECOMPILED_CARDS.length} fiches réflexes gravées en dur</div>
+                        </div>
+                    </div>
+                    <span class="text-[10px] font-bold uppercase px-2 py-1 rounded bg-emerald-950 text-emerald-400 border border-emerald-500/30">Protégé</span>
+                </div>
+            `;
+
+            sources.forEach(src => {
+                html += `
+                    <div class="bg-tactical-gray border border-white/10 p-3 rounded-xl flex items-center justify-between">
+                        <div class="flex items-center gap-3 overflow-hidden">
+                            <span class="text-lg shrink-0">📄</span>
+                            <div class="truncate">
+                                <div class="text-xs font-bold text-white truncate">${src.name}</div>
+                                <div class="text-[11px] text-gray-400">${src.cardsCount} fiches indexées • ${src.date}</div>
+                            </div>
+                        </div>
+                        <button onclick="requestDeleteSource('${src.id}', '${src.name.replace(/'/g, "\\'")}')" class="text-gray-400 hover:text-danger-red p-2 bg-tactical-black rounded-lg ml-2 shrink-0 text-xs">
+                            🗑️
+                        </button>
+                    </div>
+                `;
+            });
+
+            container.innerHTML = html;
+        }
+
+        function exportFullDatabase() {
+            const dataStr = JSON.stringify(allCards, null, 2);
+            const blob = new Blob([dataStr], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `SurvieOS-Base-${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast("Base complète exportée (.JSON)");
+        }
+
+        async function importDatabaseFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            try {
+                const text = await file.text();
+                const parsed = JSON.parse(text);
+                if (!Array.isArray(parsed)) throw new Error("Format invalide");
+                await saveCardsBatch(parsed);
+                await loadAllCards();
+                renderCategories();
+                executeSearch();
+                showToast(`${parsed.length} fiches restaurées et synchronisées !`);
+            } catch (e) {
+                showToast("Fichier de sauvegarde invalide.");
+            }
+            event.target.value = "";
+        }
+
+        window.switchTab = switchTab;
+        window.handleSearchInput = handleSearchInput;
+        window.clearSearch = clearSearch;
+        window.quickQuery = quickQuery;
+        window.openCardDetail = openCardDetail;
+        window.closeCardDetail = closeCardDetail;
+        window.openInstallModal = openInstallModal;
+        window.closeInstallModal = closeInstallModal;
+        window.downloadStandaloneHtml = downloadStandaloneHtml;
+        window.forceHardRefresh = forceHardRefresh;
+        window.handlePdfUpload = handlePdfUpload;
+        window.exportFullDatabase = exportFullDatabase;
+        window.importDatabaseFile = importDatabaseFile;
+        window.requestDeleteSource = requestDeleteSource;
+        window.closeConfirmDelete = closeConfirmDelete;
+        window.saveCustomFirebaseConfig = saveCustomFirebaseConfig;
+
+        function setupDynamicPWA() {
+            const manifest = {
+                name: "Survie-OS Hors-Ligne",
+                short_name: "Survie-OS",
+                start_url: "./",
+                display: "standalone",
+                background_color: "#09090b",
+                theme_color: "#09090b",
+                icons: [{
+                    src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%234d5d26'/%3E%3Ctext x='50' y='68' font-size='55' text-anchor='middle' fill='white'%3E🛡️%3C/text%3E%3C/svg%3E",
+                    sizes: "512x512",
+                    type: "image/svg+xml"
+                }]
+            };
+            const blob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
+            const link = document.createElement("link");
+            link.rel = "manifest";
+            link.href = URL.createObjectURL(blob);
+            document.head.appendChild(link);
+
+            // Service Worker Network-First pour toujours charger la version la plus récente en ligne
+            if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+                const swCode = `
+                    const CACHE_NAME = 'survie-os-v3';
+                    self.addEventListener('install', e => {
+                        self.skipWaiting();
+                    });
+                    self.addEventListener('activate', e => {
+                        e.waitUntil(
+                            caches.keys().then(keys => Promise.all(
+                                keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))
+                            )).then(() => self.clients.claim())
+                        );
+                    });
+                    self.addEventListener('fetch', e => {
+                        if (e.request.method !== 'GET') return;
+                        e.respondWith(
+                            fetch(e.request).then(res => {
+                                if (res && res.status === 200) {
+                                    const clone = res.clone();
+                                    caches.open(CACHE_NAME).then(c => c.put(e.request, clone));
+                                }
+                                return res;
+                            }).catch(() => caches.match(e.request))
+                        );
+                    });
+                `;
+                const swBlob = new Blob([swCode], { type: "application/javascript" });
+                const swUrl = URL.createObjectURL(swBlob);
+                navigator.serviceWorker.register(swUrl).catch(() => {});
+            }
+        }
+
+        window.addEventListener("online", updateNetworkBadge);
+        window.addEventListener("offline", updateNetworkBadge);
+
+        window.onload = async () => {
+            setupDynamicPWA();
+            setupPdfDropZone();
+            updateNetworkBadge();
+            await initDatabase();
+            await loadAllCards();
+            renderCategories();
+            executeSearch();
+            await initCloudSync();
+        };
+    </script>
+</body>
+</html>
